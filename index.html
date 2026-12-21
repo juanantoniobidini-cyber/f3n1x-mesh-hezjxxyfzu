@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F3N1X Mesh Web</title>
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --panel2:#1c2129; --borde:#30363d; --txt:#e6edf3; --tenue:#8b949e;
+          --fenix:#ff7a18; --ok:#3fb950; --warn:#d29922; --err:#f85149; }
+  * { box-sizing:border-box; min-width:0; }
+  html, body { height:100%; }
+  body { margin:0; display:flex; flex-direction:column; background:var(--bg); color:var(--txt); font:15px/1.45 -apple-system, system-ui, sans-serif; }
+  header { padding:8px 16px; border-bottom:1px solid var(--borde); display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:17px; letter-spacing:1px; white-space:nowrap; }
+  header h1 b { color:var(--fenix); }
+  nav { display:flex; gap:2px; flex-wrap:wrap; }
+  nav button { background:none; border:none; color:var(--tenue); padding:8px 11px; border-radius:8px; font:inherit; font-weight:600; cursor:pointer; }
+  nav button:hover { background:var(--panel2); color:var(--txt); }
+  nav button.activo { background:var(--panel2); color:var(--txt); box-shadow:inset 0 -2px 0 var(--fenix); }
+  #cab-der { margin-left:auto; display:flex; gap:10px; align-items:center; }
+  #estado { color:var(--tenue); font-size:12px; }
+  main { flex:1; min-height:0; position:relative; }
+  .vista { position:absolute; inset:0; display:none; overflow:auto; }
+  .vista.activa { display:block; }
+  .pad { padding:16px; max-width:1400px; margin:0 auto; }
+  h2 { font-size:15px; margin:18px 0 8px; } h2:first-child { margin-top:0; }
+  .ayuda { color:var(--tenue); font-size:13px; margin:2px 0 10px; }
+  .tarjetas { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:14px; }
+  .tarjeta { background:var(--panel); border:1px solid var(--borde); border-radius:12px; padding:14px; }
+  .tarjeta.placa { border-top:3px solid var(--color); }
+  .tarjeta h3 { margin:0 0 10px; font-size:15px; color:var(--color, var(--txt)); }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px; }
+  .kpi { background:var(--panel); border:1px solid var(--borde); border-radius:12px; padding:12px; }
+  .kpi .v { font-size:24px; font-weight:700; } .kpi .l { color:var(--tenue); font-size:12px; }
+  select, input, textarea, button.b { font:inherit; font-size:15px; border-radius:8px; border:1px solid var(--borde); background:var(--bg); color:var(--txt); padding:8px 10px; }
+  button.b { cursor:pointer; background:var(--panel2); font-weight:600; }
+  button.b:hover { border-color:var(--tenue); }
+  button.prim { background:var(--fenix); color:#0d1117; border:none; }
+  button.peligro { color:var(--err); }
+  button:disabled { opacity:.5; cursor:default; }
+  :focus-visible { outline:2px solid var(--fenix); outline-offset:1px; }
+  label.campo { display:block; margin-bottom:10px; }
+  label.campo span { display:block; font-size:12.5px; color:var(--tenue); margin-bottom:3px; }
+  label.campo select, label.campo input, label.campo textarea { width:100%; }
+  .fila { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .chip { display:inline-block; padding:2px 8px; border-radius:20px; background:var(--panel2); font-size:12px; border:1px solid var(--borde); }
+  .chip.ok { color:var(--ok); } .chip.warn { color:var(--warn); } .chip.err { color:var(--err); }
+  .aviso { padding:10px 12px; border-radius:10px; background:#2d2410; border:1px solid #5a4614; color:#f0d58a; margin:10px 0; font-size:13px; }
+  .scroll { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th { text-align:left; color:var(--tenue); font-weight:600; padding:7px 8px; border-bottom:1px solid var(--borde); background:var(--bg); }
+  td { padding:6px 8px; border-bottom:1px solid #21262d; }
+  td .acc button { padding:4px 8px; font-size:13px; }
+  code { background:var(--panel2); padding:1px 5px; border-radius:5px; overflow-wrap:anywhere; }
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1><b>F3N1X</b> MESH WEB</h1>
+  <nav id="menu">
+    <button data-v="chat" class="activo">💬 Chat</button>
+    <button data-v="nodos">📡 Nodos</button>
+    <button data-v="mapa">🗺 Mapa</button>
+    <button data-v="stats">📊 Estadísticas</button>
+    <button data-v="scan">🔎 Escáner</button>
+    <button data-v="config">⚙️ Configuración</button>
+    <button data-v="admin">🛠 Administración</button>
+  </nav>
+  <div id="cab-der"><span id="estado">Sin placas</span><button class="b prim" id="btn-conectar">🔌 Conectar placa</button></div>
+</header>
+
+<main>
+  <style>
+    #v-chat.activa { display:grid; grid-template-columns:repeat(var(--n,1), minmax(0,1fr)); overflow:hidden; }
+    .panel { display:flex; flex-direction:column; min-height:0; border-right:1px solid var(--borde); }
+    .panel:last-child { border-right:none; }
+    .cab { padding:10px 14px; background:var(--panel); border-bottom:3px solid var(--color); }
+    .cab .nombre { font-size:16px; font-weight:600; color:var(--color); }
+    .cab .meta { color:var(--tenue); font-size:12px; margin-top:2px; }
+    .lista { flex:1; overflow-y:auto; padding:12px; display:flex; flex-direction:column; gap:8px; }
+    .msg { max-width:80%; padding:7px 11px; border-radius:12px; overflow-wrap:anywhere; }
+    .msg.in { align-self:flex-start; background:#21262d; border-top-left-radius:3px; }
+    .msg.out { align-self:flex-end; background:var(--color); color:#0d1117; border-top-right-radius:3px; }
+    .msg .quien { font-size:11px; font-weight:600; opacity:.8; margin-bottom:2px; }
+    .msg .pie { font-size:10.5px; opacity:.7; margin-top:3px; text-align:right; }
+    .msg.out .pie .err { color:#7a0000; font-weight:700; }
+    .vacio { color:var(--tenue); text-align:center; margin:auto; }
+    .panel form { display:flex; gap:6px; padding:10px; border-top:1px solid var(--borde); background:var(--panel); flex-wrap:wrap; }
+    .panel form select { flex:1 1 160px; max-width:40%; }
+    .panel form input { flex:3 1 160px; }
+    .panel form button { background:var(--color); color:#0d1117; border:none; border-radius:8px; padding:8px 16px; font:inherit; font-weight:700; cursor:pointer; }
+    .cont { font-size:11px; color:var(--tenue); align-self:center; }
+    .bienvenida { max-width:640px; margin:8vh auto; padding:24px; text-align:center; }
+    .bienvenida h2 { font-size:30px; line-height:1.1; margin:0 0 10px; }
+    .bienvenida ol { text-align:left; color:var(--tenue); }
+    .bienvenida button { font-size:18px; padding:12px 22px; }
+    @media (max-width:700px){ #v-chat.activa { grid-template-columns:1fr; overflow:auto; } .panel { min-height:70vh; border-right:none; border-bottom:1px solid var(--borde);} }
+  </style>
+  <section id="v-chat" class="vista activa">
+    <div class="bienvenida" id="bienvenida">
+      <h2>Conectá tu placa Meshtastic</h2>
+      <p class="ayuda" style="font-size:15px">Chateá, mirá los nodos en el mapa, medí la señal y configurá tu placa, todo desde el navegador. No hace falta instalar nada.</p>
+      <ol>
+        <li>Enchufá la placa a la compu con un cable USB que pase datos.</li>
+        <li>Tocá <b>Conectar placa</b> y elegí el puerto que aparece (suele decir <i>usbmodem</i>, <i>usbserial</i> o <i>CP210x</i>).</li>
+        <li>¿Tenés dos placas? Volvé a tocar <b>Conectar placa</b> y elegí la otra: se ven lado a lado.</li>
+      </ol>
+      <p><button class="b prim" id="btn-conectar2">🔌 Conectar placa</button></p>
+      <p class="ayuda" id="sin-serial" style="display:none;color:var(--err)">Este navegador no permite conectar placas por USB. Abrí esta página en <b>Chrome</b> o <b>Edge</b> en una computadora.</p>
+    </div>
+  </section>
+
+  <section id="v-nodos" class="vista"><div class="pad">
+    <h2>Nodos de la red</h2>
+    <p class="ayuda">Todas las radios que escuchan tus placas. Desde cada fila podés mandarle un mensaje, hacerle ping o ver por dónde pasan tus mensajes.</p>
+    <div class="scroll" id="nodos-tabla"></div>
+  </div></section>
+
+  <section id="v-mapa" class="vista">
+    <style>
+      #mapa { position:absolute; inset:0; }
+      .leaflet-popup-content-wrapper, .leaflet-popup-tip { background:var(--panel); color:var(--txt); }
+      .leyenda { position:absolute; z-index:500; right:12px; bottom:22px; background:var(--panel); border:1px solid var(--borde); border-radius:10px; padding:8px 12px; font-size:12px; max-width:300px; }
+    </style>
+    <div id="mapa"></div>
+    <div class="leyenda">Tus placas con su color · ⚪ otros nodos<br>Líneas = enlaces directos: <span style="color:#3fb950">verde</span> buena señal, <span style="color:#d29922">amarillo</span> regular, <span style="color:#f85149">rojo</span> débil</div>
+  </section>
+
+  <section id="v-stats" class="vista"><div class="pad">
+    <style>.graf { position:relative; height:260px; }</style>
+    <h2>Resumen</h2>
+    <div class="kpis" id="kpis"></div>
+    <div class="tarjetas" style="margin-top:14px">
+      <div class="tarjeta"><h3>Actividad (paquetes por minuto, última hora)</h3><div class="graf"><canvas id="g-actividad"></canvas></div></div>
+      <div class="tarjeta"><h3>Tipos de paquetes</h3><div class="graf"><canvas id="g-tipos"></canvas></div></div>
+      <div class="tarjeta"><h3>Nodos más activos</h3><div class="graf"><canvas id="g-nodos"></canvas></div></div>
+      <div class="tarjeta"><h3>Calidad de señal por nodo (SNR, dB)</h3><div class="graf"><canvas id="g-senal"></canvas></div></div>
+      <div class="tarjeta"><h3>Uso del canal de radio (%)</h3><div class="graf"><canvas id="g-canal"></canvas></div></div>
+    </div>
+    <p class="ayuda" style="margin-top:12px">SNR: más alto es mejor. Arriba de 0 dB la señal es buena; entre 0 y −10, aceptable; por debajo de −10, débil. Las estadísticas se juntan mientras la página está abierta.</p>
+  </div></section>
+
+  <section id="v-scan" class="vista"><div class="pad">
+    <style>
+      .ruta { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:6px 0; }
+      .ruta .salto { background:var(--panel2); border:1px solid var(--borde); border-radius:8px; padding:4px 9px; }
+      .ruta .flecha { color:var(--tenue); font-size:12px; }
+      #trafico-tabla { max-height:55vh; overflow:auto; border:1px solid var(--borde); border-radius:10px; }
+    </style>
+    <div class="tarjetas">
+      <div class="tarjeta">
+        <h3>🏓 Ping</h3>
+        <p class="ayuda">Comprueba si un nodo te contesta y cuánto tarda.</p>
+        <label class="campo"><span>Desde la placa</span><select id="ping-desde"></select></label>
+        <label class="campo"><span>Hacia el nodo</span><select id="ping-hacia"></select></label>
+        <button class="b prim" id="ping-btn">Hacer ping</button>
+        <div id="ping-res" style="margin-top:10px"></div>
+      </div>
+      <div class="tarjeta">
+        <h3>🧭 Traceroute</h3>
+        <p class="ayuda">Muestra por qué radios pasa un mensaje para llegar a un nodo, ida y vuelta, con la señal de cada tramo.</p>
+        <label class="campo"><span>Desde la placa</span><select id="tr-desde"></select></label>
+        <label class="campo"><span>Hacia el nodo</span><select id="tr-hacia"></select></label>
+        <label class="campo"><span>Máximo de saltos</span><select id="tr-saltos"><option>1</option><option>2</option><option selected>3</option><option>5</option><option>7</option></select></label>
+        <button class="b prim" id="tr-btn">Rastrear ruta</button>
+        <div id="tr-res" style="margin-top:10px"></div>
+      </div>
+    </div>
+    <h2>📻 Monitor de tráfico en vivo</h2>
+    <p class="ayuda">Cada paquete que escuchan tus placas, en tiempo real: mensajes, posiciones, telemetría, confirmaciones…</p>
+    <div class="fila" style="margin-bottom:8px">
+      <select id="traf-filtro"><option value="">Todos los tipos</option></select>
+      <button class="b" id="traf-pausa">⏸ Pausar</button>
+      <button class="b" id="traf-limpiar">🧹 Limpiar vista</button>
+      <span class="ayuda" id="traf-cuenta" style="margin:0"></span>
+    </div>
+    <div id="trafico-tabla"><table><thead><tr><th>Hora</th><th>Oído por</th><th>De</th><th>Para</th><th>Tipo</th><th>SNR</th><th>RSSI</th><th>Saltos</th></tr></thead><tbody id="traf-body"></tbody></table></div>
+  </div></section>
+
+  <section id="v-config" class="vista"><div class="pad">
+    <h2>Configuración de las placas</h2>
+    <p class="ayuda">Cambiá lo que necesites y tocá <b>Guardar</b>. Antes de cada cambio se descarga un backup de la configuración. Si cambiás el rol o la radio, la placa se reinicia sola (unos 20 segundos) y se vuelve a conectar.</p>
+    <div id="cfg-aviso"></div>
+    <div class="tarjetas" id="cfg-placas"><p class="ayuda">Conectá una placa para configurarla.</p></div>
+    <h2>🔐 Canales privados</h2>
+    <p class="ayuda">El canal <b>público</b> lo escucha cualquiera con Meshtastic. Un canal <b>privado</b> tiene una clave secreta: solo lo leen las placas que tienen esa clave. Creá uno y pasale el <b>código</b> a quien quieras sumar (por ejemplo, por WhatsApp): esa persona lo pega en <i>Unirme a un canal</i>.</p>
+    <div class="tarjetas">
+      <div class="tarjeta">
+        <h3>Crear canal privado</h3>
+        <label class="campo"><span>Nombre del canal (máx. 11 letras)</span><input id="canal-nombre" maxlength="11" value="F3N1X"></label>
+        <button class="b prim" id="canal-btn">Crear en mis placas</button>
+        <div id="canal-codigo" style="margin-top:10px"></div>
+      </div>
+      <div class="tarjeta">
+        <h3>Unirme a un canal</h3>
+        <label class="campo"><span>Pegá el código que te pasaron</span><textarea id="unir-codigo" rows="3" placeholder="MESHF3N1X:…"></textarea></label>
+        <button class="b prim" id="unir-btn">Unirme</button>
+      </div>
+      <div class="tarjeta"><h3>Canales actuales</h3><div id="canales-lista"><p class="ayuda">—</p></div></div>
+    </div>
+  </div></section>
+
+  <section id="v-admin" class="vista"><div class="pad">
+    <h2>Estado de las placas</h2>
+    <div class="tarjetas" id="admin-placas"><p class="ayuda">Conectá una placa para ver su estado.</p></div>
+    <h2>Historial de chat</h2>
+    <div class="tarjeta">
+      <p class="ayuda" id="hist-info"></p>
+      <div class="fila">
+        <button class="b" id="hist-bajar">⬇️ Descargar historial</button>
+        <button class="b peligro" id="hist-borrar">🗑 Vaciar historial</button>
+      </div>
+      <p class="ayuda" style="margin-top:8px">El historial se guarda solo en este navegador. Descargalo antes de vaciarlo si lo querés conservar.</p>
+    </div>
+  </div></section>
+</main>
+
+<style>
+  .modal-fondo { position:fixed; inset:0; background:#000a; display:none; align-items:center; justify-content:center; z-index:2000; }
+  .modal-fondo.visible { display:flex; }
+  .modal { background:var(--panel); border:1px solid var(--borde); border-radius:14px; padding:20px; max-width:460px; width:92%; }
+  .modal h3 { margin:0 0 8px; } .modal .fila { justify-content:flex-end; margin-top:16px; }
+  #toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:var(--panel2); border:1px solid var(--borde); padding:10px 16px; border-radius:10px; display:none; z-index:3000; max-width:90%; }
+</style>
+<div class="modal-fondo" id="modal"><div class="modal">
+  <h3 id="modal-tit"></h3><div id="modal-txt"></div>
+  <div class="fila"><button class="b" id="modal-no">Cancelar</button><button class="b prim" id="modal-si">Confirmar</button></div>
+</div></div>
+<div id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/protobufjs@7.4.0/dist/protobuf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script id="esquema" type="application/json">{"nested":{"google":{"nested":{"protobuf":{"nested":{"Edition":{"values":{"EDITION_UNKNOWN":0,"EDITION_LEGACY":900,"EDITION_PROTO2":998,"EDITION_PROTO3":999,"EDITION_2023":1000,"EDITION_2024":1001,"EDITION_2026":1002,"EDITION_UNSTABLE":9999,"EDITION_1_TEST_ONLY":1,"EDITION_2_TEST_ONLY":2,"EDITION_99997_TEST_ONLY":99997,"EDITION_99998_TEST_ONLY":99998,"EDITION_99999_TEST_ONLY":99999,"EDITION_MAX":2147483647}},"SymbolVisibility":{"values":{"VISIBILITY_UNSET":0,"VISIBILITY_LOCAL":1,"VISIBILITY_EXPORT":2}},"FileDescriptorSet":{"fields":{"file":{"type":".google.protobuf.FileDescriptorProto","id":1,"rule":"repeated"}}},"FileDescriptorProto":{"fields":{"name":{"type":"string","id":1},"package":{"type":"string","id":2},"dependency":{"type":"string","id":3,"rule":"repeated"},"public_dependency":{"type":"int32","id":10,"rule":"repeated"},"weak_dependency":{"type":"int32","id":11,"rule":"repeated"},"option_dependency":{"type":"string","id":15,"rule":"repeated"},"message_type":{"type":".google.protobuf.DescriptorProto","id":4,"rule":"repeated"},"enum_type":{"type":".google.protobuf.EnumDescriptorProto","id":5,"rule":"repeated"},"service":{"type":".google.protobuf.ServiceDescriptorProto","id":6,"rule":"repeated"},"extension":{"type":".google.protobuf.FieldDescriptorProto","id":7,"rule":"repeated"},"options":{"type":".google.protobuf.FileOptions","id":8},"source_code_info":{"type":".google.protobuf.SourceCodeInfo","id":9},"syntax":{"type":"string","id":12},"edition":{"type":".google.protobuf.Edition","id":14}}},"DescriptorProto":{"fields":{"name":{"type":"string","id":1},"field":{"type":".google.protobuf.FieldDescriptorProto","id":2,"rule":"repeated"},"extension":{"type":".google.protobuf.FieldDescriptorProto","id":6,"rule":"repeated"},"nested_type":{"type":".google.protobuf.DescriptorProto","id":3,"rule":"repeated"},"enum_type":{"type":".google.protobuf.EnumDescriptorProto","id":4,"rule":"repeated"},"extension_range":{"type":".google.protobuf.DescriptorProto.ExtensionRange","id":5,"rule":"repeated"},"oneof_decl":{"type":".google.protobuf.OneofDescriptorProto","id":8,"rule":"repeated"},"options":{"type":".google.protobuf.MessageOptions","id":7},"reserved_range":{"type":".google.protobuf.DescriptorProto.ReservedRange","id":9,"rule":"repeated"},"reserved_name":{"type":"string","id":10,"rule":"repeated"},"visibility":{"type":".google.protobuf.SymbolVisibility","id":11}},"nested":{"ExtensionRange":{"fields":{"start":{"type":"int32","id":1},"end":{"type":"int32","id":2},"options":{"type":".google.protobuf.ExtensionRangeOptions","id":3}}},"ReservedRange":{"fields":{"start":{"type":"int32","id":1},"end":{"type":"int32","id":2}}}}},"ExtensionRangeOptions":{"fields":{"uninterpreted_option":{"type":".google.protobuf.UninterpretedOption","id":999,"rule":"repeated"},"declaration":{"type":".google.protobuf.ExtensionRangeOptions.Declaration","id":2,"rule":"repeated"},"features":{"type":".google.protobuf.FeatureSet","id":50},"verification":{"type":".google.protobuf.ExtensionRangeOptions.VerificationState","id":3}},"nested":{"VerificationState":{"values":{"DECLARATION":0,"UNVERIFIED":1}},"Declaration":{"fields":{"number":{"type":"int32","id":1},"full_name":{"type":"string","id":2},"type":{"type":"string","id":3},"reserved":{"type":"bool","id":5},"repeated":{"type":"bool","id":6}}}}},"FieldDescriptorProto":{"fields":{"name":{"type":"string","id":1},"number":{"type":"int32","id":3},"label":{"type":".google.protobuf.FieldDescriptorProto.Label","id":4},"type":{"type":".google.protobuf.FieldDescriptorProto.Type","id":5},"type_name":{"type":"string","id":6},"extendee":{"type":"string","id":2},"default_value":{"type":"string","id":7},"oneof_index":{"type":"int32","id":9},"json_name":{"type":"string","id":10},"options":{"type":".google.protobuf.FieldOptions","id":8},"proto3_optional":{"type":"bool","id":17}},"nested":{"Type":{"values":{"TYPE_DOUBLE":1,"TYPE_FLOAT":2,"TYPE_INT64":3,"TYPE_UINT64":4,"TYPE_INT32":5,"TYPE_FIXED64":6,"TYPE_FIXED32":7,"TYPE_BOOL":8,"TYPE_STRING":9,"TYPE_GROUP":10,"TYPE_MESSAGE":11,"TYPE_BYTES":12,"TYPE_UINT32":13,"TYPE_ENUM":14,"TYPE_SFIXED32":15,"TYPE_SFIXED64":16,"TYPE_SINT32":17,"TYPE_SINT64":18}},"Label":{"values":{"LABEL_OPTIONAL":1,"LABEL_REPEATED":3,"LABEL_REQUIRED":2}}}},"OneofDescriptorProto":{"fields":{"name":{"type":"string","id":1},"options":{"type":".google.protobuf.OneofOptions","id":2}}},"EnumDescriptorProto":{"fields":{"name":{"type":"string","id":1},"value":{"type":".google.protobuf.EnumValueDescriptorProto","id":2,"rule":"repeated"},"options":{"type":".google.protobuf.EnumOptions","id":3},"reserved_range":{"type":".google.protobuf.EnumDescriptorProto.EnumReservedRange","id":4,"rule":"repeated"},"reserved_name":{"type":"string","id":5,"rule":"repeated"},"visibility":{"type":".google.protobuf.SymbolVisibility","id":6}},"nested":{"EnumReservedRange":{"fields":{"start":{"type":"int32","id":1},"end":{"type":"int32","id":2}}}}},"EnumValueDescriptorProto":{"fields":{"name":{"type":"string","id":1},"number":{"type":"int32","id":2},"options":{"type":".google.protobuf.EnumValueOptions","id":3}}},"ServiceDescriptorProto":{"fields":{"name":{"type":"string","id":1},"method":{"type":".google.protobuf.MethodDescriptorProto","id":2,"rule":"repeated"},"options":{"type":".google.protobuf.ServiceOptions","id":3}}},"MethodDescriptorProto":{"fields":{"name":{"type":"string","id":1},"input_type":{"type":"string","id":2},"output_type":{"type":"string","id":3},"options":{"type":".google.protobuf.MethodOptions","id":4},"client_streaming":{"type":"bool","id":5},"server_streaming":{"type":"bool","id":6}}},"FileOptions":{"fields":{"java_package":{"type":"string","id":1},"java_outer_classname":{"type":"string","id":8},"java_multiple_files":{"type":"bool","id":10},"java_generate_equals_and_hash":{"type":"bool","id":20},"java_string_check_utf8":{"type":"bool","id":27},"optimize_for":{"type":".google.protobuf.FileOptions.OptimizeMode","id":9},"go_package":{"type":"string","id":11},"cc_generic_services":{"type":"bool","id":16},"java_generic_services":{"type":"bool","id":17},"py_generic_services":{"type":"bool","id":18},"deprecated":{"type":"bool","id":23},"cc_enable_arenas":{"type":"bool","id":31},"objc_class_prefix":{"type":"string","id":36},"csharp_namespace":{"type":"string","id":37},"swift_prefix":{"type":"string","id":39},"php_class_prefix":{"type":"string","id":40},"php_namespace":{"type":"string","id":41},"php_metadata_namespace":{"type":"string","id":44},"ruby_package":{"type":"string","id":45},"features":{"type":".google.protobuf.FeatureSet","id":50},"uninterpreted_option":{"type":".google.protobuf.UninterpretedOption","id":999,"rule":"repeated"}},"nested":{"OptimizeMode":{"values":{"SPEED":1,"CODE_SIZE":2,"LITE_RUNTIME":3}}}},"MessageOptions":{"fields":{"message_set_wire_format":{"type":"bool","id":1},"no_standard_descriptor_accessor":{"type":"bool","id":2},"deprecated":{"type":"bool","id":3},"map_entry":{"type":"bool","id":7},"deprecated_legacy_json_field_conflicts":{"type":"bool","id":11},"features":{"type":".google.protobuf.FeatureSet","id":12},"uninterpreted_option":{"type":".google.protobuf.UninterpretedOption","id":999,"rule":"repeated"}}},"FieldOptions":{"fields":{"ctype":{"type":".google.protobuf.FieldOptions.CType","id":1},"packed":{"type":"bool","id":2},"jstype":{"type":".google.protobuf.FieldOptions.JSType","id":6},"lazy":{"type":"bool","id":5},"unverified_lazy":{"type":"bool","id":15},"deprecated":{"type":"bool","id":3},"weak":{"type":"bool","id":10},"debug_redact":{"type":"bool","id":16},"retention":{"type":".google.protobuf.FieldOptions.OptionRetention","id":17},"targets":{"type":".google.protobuf.FieldOptions.OptionTargetType","id":19,"rule":"repeated"},"edition_defaults":{"type":".google.protobuf.FieldOptions.EditionDefault","id":20,"rule":"repeated"},"features":{"type":".google.protobuf.FeatureSet","id":21},"feature_support":{"type":".google.protobuf.FieldOptions.FeatureSupport","id":22},"uninterpreted_option":{"type":".google.protobuf.UninterpretedOption","id":999,"rule":"repeated"}},"nested":{"CType":{"values":{"STRING":0,"CORD":1,"STRING_PIECE":2}},"JSType":{"values":{"JS_NORMAL":0,"JS_STRING":1,"JS_NUMBER":2}},"OptionRetention":{"values":{"RETENTION_UNKNOWN":0,"RETENTION_RUNTIME":1,"RETENTION_SOURCE":2}},"OptionTargetType":{"values":{"TARGET_TYPE_UNKNOWN":0,"TARGET_TYPE_FILE":1,"TARGET_TYPE_EXTENSION_RANGE":2,"TARGET_TYPE_MESSAGE":3,"TARGET_TYPE_FIELD":4,"TARGET_TYPE_ONEOF":5,"TARGET_TYPE_ENUM":6,"TARGET_TYPE_ENUM_ENTRY":7,"TARGET_TYPE_SERVICE":8,"TARGET_TYPE_METHOD":9}},"EditionDefault":{"fields":{"edition":{"type":".google.protobuf.Edition","id":3},"value":{"type":"string","id":2}}},"FeatureSupport":{"fields":{"edition_introduced":{"type":".google.protobuf.Edition","id":1},"edition_deprecated":{"type":".google.protobuf.Edition","id":2},"deprecation_warning":{"type":"string","id":3},"edition_removed":{"type":".google.protobuf.Edition","id":4},"removal_error":{"type":"string","id":5}}}}},"OneofOptions":{"fields":{"features":{"type":".google.protobuf.FeatureSet","id":1},"uninterpreted_option":{"type":".google.protobuf.UninterpretedOption","id":999,"rule":"repeated"}}},"EnumOptions":{"fields":{"allow_alias":{"type":"bool","id":2},"deprecated":{"type":"bool","id":3},"deprecated_legacy_json_field_conflicts":{"type":"bool","id":6},"features":{"type":".google.protobuf.FeatureSet","id":7},"uninterpreted_option":{"type":".google.protobuf.UninterpretedOption","id":999,"rule":"repeated"}}},"EnumValueOptions":{"fields":{"deprecated":{"type":"bool","id":1},"features":{"type":".google.protobuf.FeatureSet","id":2},"debug_redact":{"type":"bool","id":3},"feature_support":{"type":".google.protobuf.FieldOptions.FeatureSupport","id":4},"uninterpreted_option":{"type":".google.protobuf.UninterpretedOption","id":999,"rule":"repeated"}}},"ServiceOptions":{"fields":{"features":{"type":".google.protobuf.FeatureSet","id":34},"deprecated":{"type":"bool","id":33},"uninterpreted_option":{"type":".google.protobuf.UninterpretedOption","id":999,"rule":"repeated"}}},"MethodOptions":{"fields":{"deprecated":{"type":"bool","id":33},"idempotency_level":{"type":".google.protobuf.MethodOptions.IdempotencyLevel","id":34},"features":{"type":".google.protobuf.FeatureSet","id":35},"uninterpreted_option":{"type":".google.protobuf.UninterpretedOption","id":999,"rule":"repeated"}},"nested":{"IdempotencyLevel":{"values":{"IDEMPOTENCY_UNKNOWN":0,"NO_SIDE_EFFECTS":1,"IDEMPOTENT":2}}}},"UninterpretedOption":{"fields":{"name":{"type":".google.protobuf.UninterpretedOption.NamePart","id":2,"rule":"repeated"},"identifier_value":{"type":"string","id":3},"positive_int_value":{"type":"uint64","id":4},"negative_int_value":{"type":"int64","id":5},"double_value":{"type":"double","id":6},"string_value":{"type":"bytes","id":7},"aggregate_value":{"type":"string","id":8}},"nested":{"NamePart":{"fields":{"name_part":{"type":"string","id":1},"is_extension":{"type":"bool","id":2}}}}},"FeatureSet":{"fields":{"field_presence":{"type":".google.protobuf.FeatureSet.FieldPresence","id":1},"enum_type":{"type":".google.protobuf.FeatureSet.EnumType","id":2},"repeated_field_encoding":{"type":".google.protobuf.FeatureSet.RepeatedFieldEncoding","id":3},"utf8_validation":{"type":".google.protobuf.FeatureSet.Utf8Validation","id":4},"message_encoding":{"type":".google.protobuf.FeatureSet.MessageEncoding","id":5},"json_format":{"type":".google.protobuf.FeatureSet.JsonFormat","id":6},"enforce_naming_style":{"type":".google.protobuf.FeatureSet.EnforceNamingStyle","id":7},"default_symbol_visibility":{"type":".google.protobuf.FeatureSet.VisibilityFeature.DefaultSymbolVisibility","id":8},"enforce_proto_limits":{"type":".google.protobuf.FeatureSet.ProtoLimitsFeature.EnforceProtoLimits","id":9}},"nested":{"FieldPresence":{"values":{"FIELD_PRESENCE_UNKNOWN":0,"EXPLICIT":1,"IMPLICIT":2,"LEGACY_REQUIRED":3}},"EnumType":{"values":{"ENUM_TYPE_UNKNOWN":0,"OPEN":1,"CLOSED":2}},"RepeatedFieldEncoding":{"values":{"REPEATED_FIELD_ENCODING_UNKNOWN":0,"PACKED":1,"EXPANDED":2}},"Utf8Validation":{"values":{"UTF8_VALIDATION_UNKNOWN":0,"VERIFY":2,"NONE":3}},"MessageEncoding":{"values":{"MESSAGE_ENCODING_UNKNOWN":0,"LENGTH_PREFIXED":1,"DELIMITED":2}},"JsonFormat":{"values":{"JSON_FORMAT_UNKNOWN":0,"ALLOW":1,"LEGACY_BEST_EFFORT":2}},"EnforceNamingStyle":{"values":{"ENFORCE_NAMING_STYLE_UNKNOWN":0,"STYLE2024":1,"STYLE_LEGACY":2,"STYLE2026":3}},"VisibilityFeature":{"fields":{},"nested":{"DefaultSymbolVisibility":{"values":{"DEFAULT_SYMBOL_VISIBILITY_UNKNOWN":0,"EXPORT_ALL":1,"EXPORT_TOP_LEVEL":2,"LOCAL_ALL":3,"STRICT":4}}}},"ProtoLimitsFeature":{"fields":{},"nested":{"EnforceProtoLimits":{"values":{"PROTO_LIMITS_UNKNOWN":0,"LEGACY_NO_EXPLICIT_LIMITS":1,"PROTO_LIMITS2026":2}}}}}},"FeatureSetDefaults":{"fields":{"defaults":{"type":".google.protobuf.FeatureSetDefaults.FeatureSetEditionDefault","id":1,"rule":"repeated"},"minimum_edition":{"type":".google.protobuf.Edition","id":4},"maximum_edition":{"type":".google.protobuf.Edition","id":5}},"nested":{"FeatureSetEditionDefault":{"fields":{"edition":{"type":".google.protobuf.Edition","id":3},"overridable_features":{"type":".google.protobuf.FeatureSet","id":4},"fixed_features":{"type":".google.protobuf.FeatureSet","id":5}}}}},"SourceCodeInfo":{"fields":{"location":{"type":".google.protobuf.SourceCodeInfo.Location","id":1,"rule":"repeated"}},"nested":{"Location":{"fields":{"path":{"type":"int32","id":1,"rule":"repeated"},"span":{"type":"int32","id":2,"rule":"repeated"},"leading_comments":{"type":"string","id":3},"trailing_comments":{"type":"string","id":4},"leading_detached_comments":{"type":"string","id":6,"rule":"repeated"}}}}},"GeneratedCodeInfo":{"fields":{"annotation":{"type":".google.protobuf.GeneratedCodeInfo.Annotation","id":1,"rule":"repeated"}},"nested":{"Annotation":{"fields":{"path":{"type":"int32","id":1,"rule":"repeated"},"source_file":{"type":"string","id":2},"begin":{"type":"int32","id":3},"end":{"type":"int32","id":4},"semantic":{"type":".google.protobuf.GeneratedCodeInfo.Annotation.Semantic","id":5}},"nested":{"Semantic":{"values":{"NONE":0,"SET":1,"ALIAS":2}}}}}}}}}},"":{"nested":{"FieldType":{"values":{"FT_DEFAULT":0,"FT_CALLBACK":1,"FT_POINTER":4,"FT_STATIC":2,"FT_IGNORE":3,"FT_INLINE":5}},"IntSize":{"values":{"IS_DEFAULT":0,"IS_8":8,"IS_16":16,"IS_32":32,"IS_64":64}},"TypenameMangling":{"values":{"M_NONE":0,"M_STRIP_PACKAGE":1,"M_FLATTEN":2,"M_PACKAGE_INITIALS":3}},"DescriptorSize":{"values":{"DS_AUTO":0,"DS_1":1,"DS_2":2,"DS_4":4,"DS_8":8}},"NanoPBOptions":{"fields":{"max_size":{"type":"int32","id":1},"max_length":{"type":"int32","id":14},"max_count":{"type":"int32","id":2},"int_size":{"type":".IntSize","id":7},"type":{"type":".FieldType","id":3},"long_names":{"type":"bool","id":4},"packed_struct":{"type":"bool","id":5},"packed_enum":{"type":"bool","id":10},"skip_message":{"type":"bool","id":6},"no_unions":{"type":"bool","id":8},"msgid":{"type":"uint32","id":9},"anonymous_oneof":{"type":"bool","id":11},"proto3":{"type":"bool","id":12},"proto3_singular_msgs":{"type":"bool","id":21},"enum_to_string":{"type":"bool","id":13},"fixed_length":{"type":"bool","id":15},"fixed_count":{"type":"bool","id":16},"submsg_callback":{"type":"bool","id":22},"mangle_names":{"type":".TypenameMangling","id":17},"callback_datatype":{"type":"string","id":18},"callback_function":{"type":"string","id":19},"descriptorsize":{"type":".DescriptorSize","id":20},"default_has":{"type":"bool","id":23},"include":{"type":"string","id":24,"rule":"repeated"},"exclude":{"type":"string","id":26,"rule":"repeated"},"package":{"type":"string","id":25},"type_override":{"type":".google.protobuf.FieldDescriptorProto.Type","id":27},"sort_by_tag":{"type":"bool","id":28},"fallback_type":{"type":".FieldType","id":29}}}}},"meshtastic":{"nested":{"protobuf":{"nested":{"ChannelSettings":{"fields":{"channel_num":{"type":"uint32","id":1},"psk":{"type":"bytes","id":2},"name":{"type":"string","id":3},"id":{"type":"fixed32","id":4},"uplink_enabled":{"type":"bool","id":5},"downlink_enabled":{"type":"bool","id":6},"module_settings":{"type":".meshtastic.protobuf.ModuleSettings","id":7}}},"ModuleSettings":{"fields":{"position_precision":{"type":"uint32","id":1},"is_muted":{"type":"bool","id":2}}},"Channel":{"fields":{"index":{"type":"int32","id":1},"settings":{"type":".meshtastic.protobuf.ChannelSettings","id":2},"role":{"type":".meshtastic.protobuf.Channel.Role","id":3}},"nested":{"Role":{"values":{"DISABLED":0,"PRIMARY":1,"SECONDARY":2}}}},"CompassMode":{"values":{"DYNAMIC":0,"FIXED_RING":1,"FREEZE_HEADING":2}},"Theme":{"values":{"DARK":0,"LIGHT":1,"RED":2}},"Language":{"values":{"ENGLISH":0,"FRENCH":1,"GERMAN":2,"ITALIAN":3,"PORTUGUESE":4,"SPANISH":5,"SWEDISH":6,"FINNISH":7,"POLISH":8,"TURKISH":9,"SERBIAN":10,"RUSSIAN":11,"DUTCH":12,"GREEK":13,"NORWEGIAN":14,"SLOVENIAN":15,"UKRAINIAN":16,"BULGARIAN":17,"CZECH":18,"DANISH":19,"SIMPLIFIED_CHINESE":30,"TRADITIONAL_CHINESE":31}},"DeviceUIConfig":{"fields":{"version":{"type":"uint32","id":1},"screen_brightness":{"type":"uint32","id":2},"screen_timeout":{"type":"uint32","id":3},"screen_lock":{"type":"bool","id":4},"settings_lock":{"type":"bool","id":5},"pin_code":{"type":"uint32","id":6},"theme":{"type":".meshtastic.protobuf.Theme","id":7},"alert_enabled":{"type":"bool","id":8},"banner_enabled":{"type":"bool","id":9},"ring_tone_id":{"type":"uint32","id":10},"language":{"type":".meshtastic.protobuf.Language","id":11},"node_filter":{"type":".meshtastic.protobuf.NodeFilter","id":12},"node_highlight":{"type":".meshtastic.protobuf.NodeHighlight","id":13},"calibration_data":{"type":"bytes","id":14},"map_data":{"type":".meshtastic.protobuf.Map","id":15},"compass_mode":{"type":".meshtastic.protobuf.CompassMode","id":16},"screen_rgb_color":{"type":"uint32","id":17},"is_clockface_analog":{"type":"bool","id":18},"gps_format":{"type":".meshtastic.protobuf.DeviceUIConfig.GpsCoordinateFormat","id":19}},"nested":{"GpsCoordinateFormat":{"values":{"DEC":0,"DMS":1,"UTM":2,"MGRS":3,"OLC":4,"OSGR":5,"MLS":6}}}},"NodeFilter":{"fields":{"unknown_switch":{"type":"bool","id":1},"offline_switch":{"type":"bool","id":2},"public_key_switch":{"type":"bool","id":3},"hops_away":{"type":"int32","id":4},"position_switch":{"type":"bool","id":5},"node_name":{"type":"string","id":6},"channel":{"type":"int32","id":7}}},"NodeHighlight":{"fields":{"chat_switch":{"type":"bool","id":1},"position_switch":{"type":"bool","id":2},"telemetry_switch":{"type":"bool","id":3},"iaq_switch":{"type":"bool","id":4},"node_name":{"type":"string","id":5}}},"GeoPoint":{"fields":{"zoom":{"type":"int32","id":1},"latitude":{"type":"int32","id":2},"longitude":{"type":"int32","id":3}}},"Map":{"fields":{"home":{"type":".meshtastic.protobuf.GeoPoint","id":1},"style":{"type":"string","id":2},"follow_gps":{"type":"bool","id":3}}},"Config":{"fields":{"device":{"type":".meshtastic.protobuf.Config.DeviceConfig","id":1},"position":{"type":".meshtastic.protobuf.Config.PositionConfig","id":2},"power":{"type":".meshtastic.protobuf.Config.PowerConfig","id":3},"network":{"type":".meshtastic.protobuf.Config.NetworkConfig","id":4},"display":{"type":".meshtastic.protobuf.Config.DisplayConfig","id":5},"lora":{"type":".meshtastic.protobuf.Config.LoRaConfig","id":6},"bluetooth":{"type":".meshtastic.protobuf.Config.BluetoothConfig","id":7},"security":{"type":".meshtastic.protobuf.Config.SecurityConfig","id":8},"sessionkey":{"type":".meshtastic.protobuf.Config.SessionkeyConfig","id":9},"device_ui":{"type":".meshtastic.protobuf.DeviceUIConfig","id":10}},"oneofs":{"payload_variant":{"oneof":["device","position","power","network","display","lora","bluetooth","security","sessionkey","device_ui"]}},"nested":{"DeviceConfig":{"fields":{"role":{"type":".meshtastic.protobuf.Config.DeviceConfig.Role","id":1},"serial_enabled":{"type":"bool","id":2},"button_gpio":{"type":"uint32","id":4},"buzzer_gpio":{"type":"uint32","id":5},"rebroadcast_mode":{"type":".meshtastic.protobuf.Config.DeviceConfig.RebroadcastMode","id":6},"node_info_broadcast_secs":{"type":"uint32","id":7},"double_tap_as_button_press":{"type":"bool","id":8},"is_managed":{"type":"bool","id":9},"disable_triple_click":{"type":"bool","id":10},"tzdef":{"type":"string","id":11},"led_heartbeat_disabled":{"type":"bool","id":12},"buzzer_mode":{"type":".meshtastic.protobuf.Config.DeviceConfig.BuzzerMode","id":13}},"nested":{"Role":{"values":{"CLIENT":0,"CLIENT_MUTE":1,"ROUTER":2,"ROUTER_CLIENT":3,"REPEATER":4,"TRACKER":5,"SENSOR":6,"TAK":7,"CLIENT_HIDDEN":8,"LOST_AND_FOUND":9,"TAK_TRACKER":10,"ROUTER_LATE":11,"CLIENT_BASE":12}},"RebroadcastMode":{"values":{"ALL":0,"ALL_SKIP_DECODING":1,"LOCAL_ONLY":2,"KNOWN_ONLY":3,"NONE":4,"CORE_PORTNUMS_ONLY":5}},"BuzzerMode":{"values":{"ALL_ENABLED":0,"DISABLED":1,"NOTIFICATIONS_ONLY":2,"SYSTEM_ONLY":3,"DIRECT_MSG_ONLY":4}}}},"PositionConfig":{"fields":{"position_broadcast_secs":{"type":"uint32","id":1},"position_broadcast_smart_enabled":{"type":"bool","id":2},"fixed_position":{"type":"bool","id":3},"gps_enabled":{"type":"bool","id":4},"gps_update_interval":{"type":"uint32","id":5},"gps_attempt_time":{"type":"uint32","id":6},"position_flags":{"type":"uint32","id":7},"rx_gpio":{"type":"uint32","id":8},"tx_gpio":{"type":"uint32","id":9},"broadcast_smart_minimum_distance":{"type":"uint32","id":10},"broadcast_smart_minimum_interval_secs":{"type":"uint32","id":11},"gps_en_gpio":{"type":"uint32","id":12},"gps_mode":{"type":".meshtastic.protobuf.Config.PositionConfig.GpsMode","id":13}},"nested":{"PositionFlags":{"values":{"UNSET":0,"ALTITUDE":1,"ALTITUDE_MSL":2,"GEOIDAL_SEPARATION":4,"DOP":8,"HVDOP":16,"SATINVIEW":32,"SEQ_NO":64,"TIMESTAMP":128,"HEADING":256,"SPEED":512}},"GpsMode":{"values":{"DISABLED":0,"ENABLED":1,"NOT_PRESENT":2}}}},"PowerConfig":{"fields":{"is_power_saving":{"type":"bool","id":1},"on_battery_shutdown_after_secs":{"type":"uint32","id":2},"adc_multiplier_override":{"type":"float","id":3},"wait_bluetooth_secs":{"type":"uint32","id":4},"sds_secs":{"type":"uint32","id":6},"ls_secs":{"type":"uint32","id":7},"min_wake_secs":{"type":"uint32","id":8},"device_battery_ina_address":{"type":"uint32","id":9},"powermon_enables":{"type":"uint64","id":32}}},"NetworkConfig":{"fields":{"wifi_enabled":{"type":"bool","id":1},"wifi_ssid":{"type":"string","id":3},"wifi_psk":{"type":"string","id":4},"ntp_server":{"type":"string","id":5},"eth_enabled":{"type":"bool","id":6},"address_mode":{"type":".meshtastic.protobuf.Config.NetworkConfig.AddressMode","id":7},"ipv4_config":{"type":".meshtastic.protobuf.Config.NetworkConfig.IpV4Config","id":8},"rsyslog_server":{"type":"string","id":9},"enabled_protocols":{"type":"uint32","id":10},"ipv6_enabled":{"type":"bool","id":11}},"nested":{"AddressMode":{"values":{"DHCP":0,"STATIC":1}},"ProtocolFlags":{"values":{"NO_BROADCAST":0,"UDP_BROADCAST":1}},"IpV4Config":{"fields":{"ip":{"type":"fixed32","id":1},"gateway":{"type":"fixed32","id":2},"subnet":{"type":"fixed32","id":3},"dns":{"type":"fixed32","id":4}}}}},"DisplayConfig":{"fields":{"screen_on_secs":{"type":"uint32","id":1},"gps_format":{"type":".meshtastic.protobuf.Config.DisplayConfig.DeprecatedGpsCoordinateFormat","id":2},"auto_screen_carousel_secs":{"type":"uint32","id":3},"compass_north_top":{"type":"bool","id":4},"flip_screen":{"type":"bool","id":5},"units":{"type":".meshtastic.protobuf.Config.DisplayConfig.DisplayUnits","id":6},"oled":{"type":".meshtastic.protobuf.Config.DisplayConfig.OledType","id":7},"displaymode":{"type":".meshtastic.protobuf.Config.DisplayConfig.DisplayMode","id":8},"heading_bold":{"type":"bool","id":9},"wake_on_tap_or_motion":{"type":"bool","id":10},"compass_orientation":{"type":".meshtastic.protobuf.Config.DisplayConfig.CompassOrientation","id":11},"use_12h_clock":{"type":"bool","id":12},"use_long_node_name":{"type":"bool","id":13},"enable_message_bubbles":{"type":"bool","id":14}},"nested":{"DeprecatedGpsCoordinateFormat":{"values":{"UNUSED":0}},"DisplayUnits":{"values":{"METRIC":0,"IMPERIAL":1}},"OledType":{"values":{"OLED_AUTO":0,"OLED_SSD1306":1,"OLED_SH1106":2,"OLED_SH1107":3,"OLED_SH1107_128_128":4,"OLED_SH1107_ROTATED":5}},"DisplayMode":{"values":{"DEFAULT":0,"TWOCOLOR":1,"INVERTED":2,"COLOR":3}},"CompassOrientation":{"values":{"DEGREES_0":0,"DEGREES_90":1,"DEGREES_180":2,"DEGREES_270":3,"DEGREES_0_INVERTED":4,"DEGREES_90_INVERTED":5,"DEGREES_180_INVERTED":6,"DEGREES_270_INVERTED":7}}}},"LoRaConfig":{"fields":{"use_preset":{"type":"bool","id":1},"modem_preset":{"type":".meshtastic.protobuf.Config.LoRaConfig.ModemPreset","id":2},"bandwidth":{"type":"uint32","id":3},"spread_factor":{"type":"uint32","id":4},"coding_rate":{"type":"uint32","id":5},"frequency_offset":{"type":"float","id":6},"region":{"type":".meshtastic.protobuf.Config.LoRaConfig.RegionCode","id":7},"hop_limit":{"type":"uint32","id":8},"tx_enabled":{"type":"bool","id":9},"tx_power":{"type":"int32","id":10},"channel_num":{"type":"uint32","id":11},"override_duty_cycle":{"type":"bool","id":12},"sx126x_rx_boosted_gain":{"type":"bool","id":13},"override_frequency":{"type":"float","id":14},"pa_fan_disabled":{"type":"bool","id":15},"ignore_incoming":{"type":"uint32","id":103,"rule":"repeated"},"ignore_mqtt":{"type":"bool","id":104},"config_ok_to_mqtt":{"type":"bool","id":105},"fem_lna_mode":{"type":".meshtastic.protobuf.Config.LoRaConfig.FEM_LNA_Mode","id":106},"serial_hal_only":{"type":"bool","id":107}},"nested":{"RegionCode":{"values":{"UNSET":0,"US":1,"EU_433":2,"EU_868":3,"CN":4,"JP":5,"ANZ":6,"KR":7,"TW":8,"RU":9,"IN":10,"NZ_865":11,"TH":12,"LORA_24":13,"UA_433":14,"UA_868":15,"MY_433":16,"MY_919":17,"SG_923":18,"PH_433":19,"PH_868":20,"PH_915":21,"ANZ_433":22,"KZ_433":23,"KZ_863":24,"NP_865":25,"BR_902":26,"ITU1_2M":27,"ITU2_2M":28,"EU_866":29,"EU_874":30,"EU_917":31,"EU_N_868":32,"ITU3_2M":33}},"ModemPreset":{"values":{"LONG_FAST":0,"LONG_SLOW":1,"VERY_LONG_SLOW":2,"MEDIUM_SLOW":3,"MEDIUM_FAST":4,"SHORT_SLOW":5,"SHORT_FAST":6,"LONG_MODERATE":7,"SHORT_TURBO":8,"LONG_TURBO":9,"LITE_FAST":10,"LITE_SLOW":11,"NARROW_FAST":12,"NARROW_SLOW":13}},"FEM_LNA_Mode":{"values":{"DISABLED":0,"ENABLED":1,"NOT_PRESENT":2}}}},"BluetoothConfig":{"fields":{"enabled":{"type":"bool","id":1},"mode":{"type":".meshtastic.protobuf.Config.BluetoothConfig.PairingMode","id":2},"fixed_pin":{"type":"uint32","id":3}},"nested":{"PairingMode":{"values":{"RANDOM_PIN":0,"FIXED_PIN":1,"NO_PIN":2}}}},"SecurityConfig":{"fields":{"public_key":{"type":"bytes","id":1},"private_key":{"type":"bytes","id":2},"admin_key":{"type":"bytes","id":3,"rule":"repeated"},"is_managed":{"type":"bool","id":4},"serial_enabled":{"type":"bool","id":5},"debug_log_api_enabled":{"type":"bool","id":6},"admin_channel_enabled":{"type":"bool","id":8}}},"SessionkeyConfig":{"fields":{}}}},"Team":{"values":{"Unspecifed_Color":0,"White":1,"Yellow":2,"Orange":3,"Magenta":4,"Red":5,"Maroon":6,"Purple":7,"Dark_Blue":8,"Blue":9,"Cyan":10,"Teal":11,"Green":12,"Dark_Green":13,"Brown":14}},"MemberRole":{"values":{"Unspecifed":0,"TeamMember":1,"TeamLead":2,"HQ":3,"Sniper":4,"Medic":5,"ForwardObserver":6,"RTO":7,"K9":8}},"CotHow":{"values":{"CotHow_Unspecified":0,"CotHow_h_e":1,"CotHow_m_g":2,"CotHow_h_g_i_g_o":3,"CotHow_m_r":4,"CotHow_m_f":5,"CotHow_m_p":6,"CotHow_m_s":7}},"CotType":{"values":{"CotType_Other":0,"CotType_a_f_G_U_C":1,"CotType_a_f_G_U_C_I":2,"CotType_a_n_A_C_F":3,"CotType_a_n_A_C_H":4,"CotType_a_n_A_C":5,"CotType_a_f_A_M_H":6,"CotType_a_f_A_M":7,"CotType_a_f_A_M_F_F":8,"CotType_a_f_A_M_H_A":9,"CotType_a_f_A_M_H_U_M":10,"CotType_a_h_A_M_F_F":11,"CotType_a_h_A_M_H_A":12,"CotType_a_u_A_C":13,"CotType_t_x_d_d":14,"CotType_a_f_G_E_S_E":15,"CotType_a_f_G_E_V_C":16,"CotType_a_f_S":17,"CotType_a_f_A_M_F":18,"CotType_a_f_A_M_F_C_H":19,"CotType_a_f_A_M_F_U_L":20,"CotType_a_f_A_M_F_L":21,"CotType_a_f_A_M_F_P":22,"CotType_a_f_A_C_H":23,"CotType_a_n_A_M_F_Q":24,"CotType_b_t_f":25,"CotType_b_r_f_h_c":26,"CotType_b_a_o_pan":27,"CotType_b_a_o_opn":28,"CotType_b_a_o_can":29,"CotType_b_a_o_tbl":30,"CotType_b_a_g":31,"CotType_a_f_G":32,"CotType_a_f_G_U":33,"CotType_a_h_G":34,"CotType_a_u_G":35,"CotType_a_n_G":36,"CotType_b_m_r":37,"CotType_b_m_p_w":38,"CotType_b_m_p_s_p_i":39,"CotType_u_d_f":40,"CotType_u_d_r":41,"CotType_u_d_c_c":42,"CotType_u_rb_a":43,"CotType_a_h_A":44,"CotType_a_u_A":45,"CotType_a_f_A_M_H_Q":46,"CotType_a_f_A_C_F":47,"CotType_a_f_A_C":48,"CotType_a_f_A_C_L":49,"CotType_a_f_A":50,"CotType_a_f_A_M_H_C":51,"CotType_a_n_A_M_F_F":52,"CotType_a_u_A_C_F":53,"CotType_a_f_G_U_C_F_T_A":54,"CotType_a_f_G_U_C_V_S":55,"CotType_a_f_G_U_C_R_X":56,"CotType_a_f_G_U_C_I_Z":57,"CotType_a_f_G_U_C_E_C_W":58,"CotType_a_f_G_U_C_I_L":59,"CotType_a_f_G_U_C_R_O":60,"CotType_a_f_G_U_C_R_V":61,"CotType_a_f_G_U_H":62,"CotType_a_f_G_U_U_M_S_E":63,"CotType_a_f_G_U_S_M_C":64,"CotType_a_f_G_E_S":65,"CotType_a_f_G_E":66,"CotType_a_f_G_E_V_C_U":67,"CotType_a_f_G_E_V_C_ps":68,"CotType_a_u_G_E_V":69,"CotType_a_f_S_N_N_R":70,"CotType_a_f_F_B":71,"CotType_b_m_p_s_p_loc":72,"CotType_b_i_v":73,"CotType_b_f_t_r":74,"CotType_b_f_t_a":75,"CotType_u_d_f_m":76,"CotType_u_d_p":77,"CotType_b_m_p_s_m":78,"CotType_b_m_p_c":79,"CotType_u_r_b_c_c":80,"CotType_u_r_b_bullseye":81,"CotType_a_f_G_E_V_A":82,"CotType_a_n_A":83,"CotType_a_u_G_U_C_F":84,"CotType_a_n_G_U_C_F":85,"CotType_a_h_G_U_C_F":86,"CotType_a_f_G_U_C_F":87,"CotType_a_u_G_I":88,"CotType_a_n_G_I":89,"CotType_a_h_G_I":90,"CotType_a_f_G_I":91,"CotType_a_u_G_E_X_M":92,"CotType_a_n_G_E_X_M":93,"CotType_a_h_G_E_X_M":94,"CotType_a_f_G_E_X_M":95,"CotType_a_u_S":96,"CotType_a_n_S":97,"CotType_a_h_S":98,"CotType_a_u_G_U_C_I_d":99,"CotType_a_n_G_U_C_I_d":100,"CotType_a_h_G_U_C_I_d":101,"CotType_a_f_G_U_C_I_d":102,"CotType_a_u_G_E_V_A_T":103,"CotType_a_n_G_E_V_A_T":104,"CotType_a_h_G_E_V_A_T":105,"CotType_a_f_G_E_V_A_T":106,"CotType_a_u_G_U_C_I":107,"CotType_a_n_G_U_C_I":108,"CotType_a_h_G_U_C_I":109,"CotType_a_n_G_E_V":110,"CotType_a_h_G_E_V":111,"CotType_a_f_G_E_V":112,"CotType_b_m_p_w_GOTO":113,"CotType_b_m_p_c_ip":114,"CotType_b_m_p_c_cp":115,"CotType_b_m_p_s_p_op":116,"CotType_u_d_v":117,"CotType_u_d_v_m":118,"CotType_u_d_c_e":119,"CotType_b_i_x_i":120,"CotType_b_t_f_d":121,"CotType_b_t_f_r":122,"CotType_b_a_o_c":123,"CotType_t_s":124,"CotType_m_t_t":125,"CotType_y":126}},"GeoPointSource":{"values":{"GeoPointSource_Unspecified":0,"GeoPointSource_GPS":1,"GeoPointSource_USER":2,"GeoPointSource_NETWORK":3}},"TAKPacket":{"fields":{"is_compressed":{"type":"bool","id":1},"contact":{"type":".meshtastic.protobuf.Contact","id":2},"group":{"type":".meshtastic.protobuf.Group","id":3},"status":{"type":".meshtastic.protobuf.Status","id":4},"pli":{"type":".meshtastic.protobuf.PLI","id":5},"chat":{"type":".meshtastic.protobuf.GeoChat","id":6},"detail":{"type":"bytes","id":7}},"oneofs":{"payload_variant":{"oneof":["pli","chat","detail"]}}},"GeoChat":{"fields":{"message":{"type":"string","id":1},"to":{"type":"string","id":2},"to_callsign":{"type":"string","id":3},"receipt_for_uid":{"type":"string","id":4},"receipt_type":{"type":".meshtastic.protobuf.GeoChat.ReceiptType","id":5},"lang":{"type":"string","id":6},"room_id":{"type":"string","id":7},"voice_profile_id":{"type":"string","id":8}},"nested":{"ReceiptType":{"values":{"ReceiptType_None":0,"ReceiptType_Delivered":1,"ReceiptType_Read":2}}}},"Group":{"fields":{"role":{"type":".meshtastic.protobuf.MemberRole","id":1},"team":{"type":".meshtastic.protobuf.Team","id":2}}},"Status":{"fields":{"battery":{"type":"uint32","id":1}}},"Contact":{"fields":{"callsign":{"type":"string","id":1},"device_callsign":{"type":"string","id":2}}},"PLI":{"fields":{"latitude_i":{"type":"sfixed32","id":1},"longitude_i":{"type":"sfixed32","id":2},"altitude":{"type":"int32","id":3},"speed":{"type":"uint32","id":4},"course":{"type":"uint32","id":5}}},"AircraftTrack":{"fields":{"icao":{"type":"string","id":1},"registration":{"type":"string","id":2},"flight":{"type":"string","id":3},"aircraft_type":{"type":"string","id":4},"squawk":{"type":"uint32","id":5},"category":{"type":"string","id":6},"rssi_x10":{"type":"sint32","id":7},"gps":{"type":"bool","id":8},"cot_host_id":{"type":"string","id":9}}},"CotGeoPoint":{"fields":{"lat_delta_i":{"type":"sint32","id":1},"lon_delta_i":{"type":"sint32","id":2}}},"DrawnShape":{"fields":{"kind":{"type":".meshtastic.protobuf.DrawnShape.Kind","id":1},"style":{"type":".meshtastic.protobuf.DrawnShape.StyleMode","id":2},"major_cm":{"type":"uint32","id":3},"minor_cm":{"type":"uint32","id":4},"angle_deg":{"type":"uint32","id":5},"stroke_color":{"type":".meshtastic.protobuf.Team","id":6},"stroke_argb":{"type":"fixed32","id":7},"stroke_weight_x10":{"type":"uint32","id":8},"fill_color":{"type":".meshtastic.protobuf.Team","id":9},"fill_argb":{"type":"fixed32","id":10},"labels_on":{"type":"bool","id":11},"vertex_lat_deltas":{"type":"sint32","id":18,"rule":"repeated"},"vertex_lon_deltas":{"type":"sint32","id":19,"rule":"repeated"},"truncated":{"type":"bool","id":13},"bullseye_distance_dm":{"type":"uint32","id":14},"bullseye_bearing_ref":{"type":"uint32","id":15},"bullseye_flags":{"type":"uint32","id":16},"bullseye_uid_ref":{"type":"string","id":17}},"nested":{"Kind":{"values":{"Kind_Unspecified":0,"Kind_Circle":1,"Kind_Rectangle":2,"Kind_Freeform":3,"Kind_Telestration":4,"Kind_Polygon":5,"Kind_RangingCircle":6,"Kind_Bullseye":7,"Kind_Ellipse":8,"Kind_Vehicle2D":9,"Kind_Vehicle3D":10}},"StyleMode":{"values":{"StyleMode_Unspecified":0,"StyleMode_StrokeOnly":1,"StyleMode_FillOnly":2,"StyleMode_StrokeAndFill":3}}}},"Marker":{"fields":{"kind":{"type":".meshtastic.protobuf.Marker.Kind","id":1},"color":{"type":".meshtastic.protobuf.Team","id":2},"color_argb":{"type":"fixed32","id":3},"readiness":{"type":"bool","id":4},"parent_uid":{"type":"string","id":5},"parent_type":{"type":"string","id":6},"parent_callsign":{"type":"string","id":7},"iconset":{"type":"string","id":8}},"nested":{"Kind":{"values":{"Kind_Unspecified":0,"Kind_Spot":1,"Kind_Waypoint":2,"Kind_Checkpoint":3,"Kind_SelfPosition":4,"Kind_Symbol2525":5,"Kind_SpotMap":6,"Kind_CustomIcon":7,"Kind_GoToPoint":8,"Kind_InitialPoint":9,"Kind_ContactPoint":10,"Kind_ObservationPost":11,"Kind_ImageMarker":12}}}},"RangeAndBearing":{"fields":{"anchor":{"type":".meshtastic.protobuf.CotGeoPoint","id":1},"anchor_uid":{"type":"string","id":2},"range_cm":{"type":"uint32","id":3},"bearing_cdeg":{"type":"uint32","id":4},"stroke_color":{"type":".meshtastic.protobuf.Team","id":5},"stroke_argb":{"type":"fixed32","id":6},"stroke_weight_x10":{"type":"uint32","id":7}}},"Route":{"fields":{"method":{"type":".meshtastic.protobuf.Route.Method","id":1},"direction":{"type":".meshtastic.protobuf.Route.Direction","id":2},"prefix":{"type":"string","id":3},"stroke_weight_x10":{"type":"uint32","id":4},"links":{"type":".meshtastic.protobuf.Route.Link","id":5,"rule":"repeated"},"truncated":{"type":"bool","id":6}},"nested":{"Method":{"values":{"Method_Unspecified":0,"Method_Driving":1,"Method_Walking":2,"Method_Flying":3,"Method_Swimming":4,"Method_Watercraft":5}},"Direction":{"values":{"Direction_Unspecified":0,"Direction_Infil":1,"Direction_Exfil":2}},"Link":{"fields":{"point":{"type":".meshtastic.protobuf.CotGeoPoint","id":1},"uid":{"type":"string","id":2},"callsign":{"type":"string","id":3},"link_type":{"type":"uint32","id":4}}}}},"CasevacReport":{"fields":{"precedence":{"type":".meshtastic.protobuf.CasevacReport.Precedence","id":1},"equipment_flags":{"type":"uint32","id":2},"litter_patients":{"type":"uint32","id":3},"ambulatory_patients":{"type":"uint32","id":4},"security":{"type":".meshtastic.protobuf.CasevacReport.Security","id":5},"hlz_marking":{"type":".meshtastic.protobuf.CasevacReport.HlzMarking","id":6},"zone_marker":{"type":"string","id":7},"us_military":{"type":"uint32","id":8},"us_civilian":{"type":"uint32","id":9},"non_us_military":{"type":"uint32","id":10},"non_us_civilian":{"type":"uint32","id":11},"epw":{"type":"uint32","id":12},"child":{"type":"uint32","id":13},"terrain_flags":{"type":"uint32","id":14},"frequency":{"type":"string","id":15},"title":{"type":"string","id":16},"medline_remarks":{"type":"string","id":17},"urgent_count":{"type":"uint32","id":18},"urgent_surgical_count":{"type":"uint32","id":19},"priority_count":{"type":"uint32","id":20},"routine_count":{"type":"uint32","id":21},"convenience_count":{"type":"uint32","id":22},"equipment_detail":{"type":"string","id":23},"zone_protected_coord":{"type":"string","id":24},"terrain_slope_dir":{"type":"string","id":25},"terrain_other_detail":{"type":"string","id":26},"marked_by":{"type":"string","id":27},"obstacles":{"type":"string","id":28},"winds_are_from":{"type":"string","id":29},"friendlies":{"type":"string","id":30},"enemy":{"type":"string","id":31},"hlz_remarks":{"type":"string","id":32},"zmist":{"type":".meshtastic.protobuf.ZMistEntry","id":33,"rule":"repeated"}},"nested":{"Precedence":{"values":{"Precedence_Unspecified":0,"Precedence_Urgent":1,"Precedence_UrgentSurgical":2,"Precedence_Priority":3,"Precedence_Routine":4,"Precedence_Convenience":5}},"HlzMarking":{"values":{"HlzMarking_Unspecified":0,"HlzMarking_Panels":1,"HlzMarking_PyroSignal":2,"HlzMarking_Smoke":3,"HlzMarking_None":4,"HlzMarking_Other":5}},"Security":{"values":{"Security_Unspecified":0,"Security_NoEnemy":1,"Security_PossibleEnemy":2,"Security_EnemyInArea":3,"Security_EnemyInArmedContact":4}}}},"ZMistEntry":{"fields":{"title":{"type":"string","id":1},"z":{"type":"string","id":2},"m":{"type":"string","id":3},"i":{"type":"string","id":4},"s":{"type":"string","id":5},"t":{"type":"string","id":6}}},"EmergencyAlert":{"fields":{"type":{"type":".meshtastic.protobuf.EmergencyAlert.Type","id":1},"authoring_uid":{"type":"string","id":2},"cancel_reference_uid":{"type":"string","id":3}},"nested":{"Type":{"values":{"Type_Unspecified":0,"Type_Alert911":1,"Type_RingTheBell":2,"Type_InContact":3,"Type_GeoFenceBreached":4,"Type_Custom":5,"Type_Cancel":6}}}},"TaskRequest":{"fields":{"task_type":{"type":"string","id":1},"target_uid":{"type":"string","id":2},"assignee_uid":{"type":"string","id":3},"priority":{"type":".meshtastic.protobuf.TaskRequest.Priority","id":4},"status":{"type":".meshtastic.protobuf.TaskRequest.Status","id":5},"note":{"type":"string","id":6}},"nested":{"Priority":{"values":{"Priority_Unspecified":0,"Priority_Low":1,"Priority_Normal":2,"Priority_High":3,"Priority_Critical":4}},"Status":{"values":{"Status_Unspecified":0,"Status_Pending":1,"Status_Acknowledged":2,"Status_InProgress":3,"Status_Completed":4,"Status_Cancelled":5}}}},"TAKEnvironment":{"fields":{"temperature_c_x10":{"type":"sint32","id":1},"wind_direction_deg":{"type":"uint32","id":2},"wind_speed_cm_s":{"type":"uint32","id":3}}},"SensorFov":{"fields":{"type":{"type":".meshtastic.protobuf.SensorFov.SensorType","id":1},"azimuth_deg":{"type":"uint32","id":2},"range_m":{"type":"uint32","id":3},"fov_horizontal_deg":{"type":"uint32","id":4},"fov_vertical_deg":{"type":"uint32","id":5},"elevation_deg":{"type":"sint32","id":6},"roll_deg":{"type":"sint32","id":7},"model":{"type":"string","id":8}},"nested":{"SensorType":{"values":{"SensorType_Unspecified":0,"SensorType_Camera":1,"SensorType_Thermal":2,"SensorType_Laser":3,"SensorType_Nvg":4,"SensorType_Rf":5,"SensorType_Other":6}}}},"TakTalkMessage":{"fields":{"text":{"type":"string","id":1},"chatroom_id":{"type":"string","id":2},"lang":{"type":"string","id":3},"from_voice":{"type":"bool","id":4}}},"TakTalkRoomData":{"fields":{"sender_callsign":{"type":"string","id":1},"room_id":{"type":"string","id":2},"room_name":{"type":"string","id":3},"participants":{"type":"string","id":4,"rule":"repeated"}}},"Marti":{"fields":{"dest_callsign":{"type":"string","id":1,"rule":"repeated"}}},"TAKPacketV2":{"fields":{"cot_type_id":{"type":".meshtastic.protobuf.CotType","id":1},"how":{"type":".meshtastic.protobuf.CotHow","id":2},"callsign":{"type":"string","id":3},"team":{"type":".meshtastic.protobuf.Team","id":4},"role":{"type":".meshtastic.protobuf.MemberRole","id":5},"latitude_i":{"type":"sfixed32","id":6},"longitude_i":{"type":"sfixed32","id":7},"altitude":{"type":"sint32","id":8},"speed":{"type":"uint32","id":9},"course":{"type":"uint32","id":10},"battery":{"type":"uint32","id":11},"geo_src":{"type":".meshtastic.protobuf.GeoPointSource","id":12},"alt_src":{"type":".meshtastic.protobuf.GeoPointSource","id":13},"uid":{"type":"string","id":14},"device_callsign":{"type":"string","id":15},"stale_seconds":{"type":"uint32","id":16},"tak_version":{"type":"string","id":17},"tak_device":{"type":"string","id":18},"tak_platform":{"type":"string","id":19},"tak_os":{"type":"string","id":20},"endpoint":{"type":"string","id":21},"phone":{"type":"string","id":22},"cot_type_str":{"type":"string","id":23},"remarks":{"type":"string","id":24},"environment":{"type":".meshtastic.protobuf.TAKEnvironment","id":25},"sensor_fov":{"type":".meshtastic.protobuf.SensorFov","id":26},"marti":{"type":".meshtastic.protobuf.Marti","id":29},"chat":{"type":".meshtastic.protobuf.GeoChat","id":31},"aircraft":{"type":".meshtastic.protobuf.AircraftTrack","id":32},"raw_detail":{"type":"bytes","id":33},"shape":{"type":".meshtastic.protobuf.DrawnShape","id":34},"marker":{"type":".meshtastic.protobuf.Marker","id":35},"rab":{"type":".meshtastic.protobuf.RangeAndBearing","id":36},"route":{"type":".meshtastic.protobuf.Route","id":37},"casevac":{"type":".meshtastic.protobuf.CasevacReport","id":38},"emergency":{"type":".meshtastic.protobuf.EmergencyAlert","id":39},"task":{"type":".meshtastic.protobuf.TaskRequest","id":40},"taktalk":{"type":".meshtastic.protobuf.TakTalkMessage","id":41},"taktalk_room":{"type":".meshtastic.protobuf.TakTalkRoomData","id":42}},"oneofs":{"payload_variant":{"oneof":["chat","aircraft","raw_detail","shape","marker","rab","route","casevac","emergency","task","taktalk","taktalk_room"]}}},"RemoteHardwarePinType":{"values":{"UNKNOWN":0,"DIGITAL_READ":1,"DIGITAL_WRITE":2}},"ModuleConfig":{"fields":{"mqtt":{"type":".meshtastic.protobuf.ModuleConfig.MQTTConfig","id":1},"serial":{"type":".meshtastic.protobuf.ModuleConfig.SerialConfig","id":2},"external_notification":{"type":".meshtastic.protobuf.ModuleConfig.ExternalNotificationConfig","id":3},"store_forward":{"type":".meshtastic.protobuf.ModuleConfig.StoreForwardConfig","id":4},"range_test":{"type":".meshtastic.protobuf.ModuleConfig.RangeTestConfig","id":5},"telemetry":{"type":".meshtastic.protobuf.ModuleConfig.TelemetryConfig","id":6},"canned_message":{"type":".meshtastic.protobuf.ModuleConfig.CannedMessageConfig","id":7},"audio":{"type":".meshtastic.protobuf.ModuleConfig.AudioConfig","id":8},"remote_hardware":{"type":".meshtastic.protobuf.ModuleConfig.RemoteHardwareConfig","id":9},"neighbor_info":{"type":".meshtastic.protobuf.ModuleConfig.NeighborInfoConfig","id":10},"ambient_lighting":{"type":".meshtastic.protobuf.ModuleConfig.AmbientLightingConfig","id":11},"detection_sensor":{"type":".meshtastic.protobuf.ModuleConfig.DetectionSensorConfig","id":12},"paxcounter":{"type":".meshtastic.protobuf.ModuleConfig.PaxcounterConfig","id":13},"statusmessage":{"type":".meshtastic.protobuf.ModuleConfig.StatusMessageConfig","id":14},"traffic_management":{"type":".meshtastic.protobuf.ModuleConfig.TrafficManagementConfig","id":15},"tak":{"type":".meshtastic.protobuf.ModuleConfig.TAKConfig","id":16}},"oneofs":{"payload_variant":{"oneof":["mqtt","serial","external_notification","store_forward","range_test","telemetry","canned_message","audio","remote_hardware","neighbor_info","ambient_lighting","detection_sensor","paxcounter","statusmessage","traffic_management","tak"]}},"nested":{"MQTTConfig":{"fields":{"enabled":{"type":"bool","id":1},"address":{"type":"string","id":2},"username":{"type":"string","id":3},"password":{"type":"string","id":4},"encryption_enabled":{"type":"bool","id":5},"json_enabled":{"type":"bool","id":6},"tls_enabled":{"type":"bool","id":7},"root":{"type":"string","id":8},"proxy_to_client_enabled":{"type":"bool","id":9},"map_reporting_enabled":{"type":"bool","id":10},"map_report_settings":{"type":".meshtastic.protobuf.ModuleConfig.MapReportSettings","id":11}}},"MapReportSettings":{"fields":{"publish_interval_secs":{"type":"uint32","id":1},"position_precision":{"type":"uint32","id":2},"should_report_location":{"type":"bool","id":3}}},"RemoteHardwareConfig":{"fields":{"enabled":{"type":"bool","id":1},"allow_undefined_pin_access":{"type":"bool","id":2},"available_pins":{"type":".meshtastic.protobuf.RemoteHardwarePin","id":3,"rule":"repeated"}}},"NeighborInfoConfig":{"fields":{"enabled":{"type":"bool","id":1},"update_interval":{"type":"uint32","id":2},"transmit_over_lora":{"type":"bool","id":3}}},"DetectionSensorConfig":{"fields":{"enabled":{"type":"bool","id":1},"minimum_broadcast_secs":{"type":"uint32","id":2},"state_broadcast_secs":{"type":"uint32","id":3},"send_bell":{"type":"bool","id":4},"name":{"type":"string","id":5},"monitor_pin":{"type":"uint32","id":6},"detection_trigger_type":{"type":".meshtastic.protobuf.ModuleConfig.DetectionSensorConfig.TriggerType","id":7},"use_pullup":{"type":"bool","id":8}},"nested":{"TriggerType":{"values":{"LOGIC_LOW":0,"LOGIC_HIGH":1,"FALLING_EDGE":2,"RISING_EDGE":3,"EITHER_EDGE_ACTIVE_LOW":4,"EITHER_EDGE_ACTIVE_HIGH":5}}}},"AudioConfig":{"fields":{"codec2_enabled":{"type":"bool","id":1},"ptt_pin":{"type":"uint32","id":2},"bitrate":{"type":".meshtastic.protobuf.ModuleConfig.AudioConfig.Audio_Baud","id":3},"i2s_ws":{"type":"uint32","id":4},"i2s_sd":{"type":"uint32","id":5},"i2s_din":{"type":"uint32","id":6},"i2s_sck":{"type":"uint32","id":7}},"nested":{"Audio_Baud":{"values":{"CODEC2_DEFAULT":0,"CODEC2_3200":1,"CODEC2_2400":2,"CODEC2_1600":3,"CODEC2_1400":4,"CODEC2_1300":5,"CODEC2_1200":6,"CODEC2_700":7,"CODEC2_700B":8}}}},"PaxcounterConfig":{"fields":{"enabled":{"type":"bool","id":1},"paxcounter_update_interval":{"type":"uint32","id":2},"wifi_threshold":{"type":"int32","id":3},"ble_threshold":{"type":"int32","id":4}}},"TrafficManagementConfig":{"fields":{"enabled":{"type":"bool","id":1},"position_dedup_enabled":{"type":"bool","id":2},"position_precision_bits":{"type":"uint32","id":3},"position_min_interval_secs":{"type":"uint32","id":4},"nodeinfo_direct_response":{"type":"bool","id":5},"nodeinfo_direct_response_max_hops":{"type":"uint32","id":6},"rate_limit_enabled":{"type":"bool","id":7},"rate_limit_window_secs":{"type":"uint32","id":8},"rate_limit_max_packets":{"type":"uint32","id":9},"drop_unknown_enabled":{"type":"bool","id":10},"unknown_packet_threshold":{"type":"uint32","id":11},"exhaust_hop_telemetry":{"type":"bool","id":12},"exhaust_hop_position":{"type":"bool","id":13},"router_preserve_hops":{"type":"bool","id":14}}},"SerialConfig":{"fields":{"enabled":{"type":"bool","id":1},"echo":{"type":"bool","id":2},"rxd":{"type":"uint32","id":3},"txd":{"type":"uint32","id":4},"baud":{"type":".meshtastic.protobuf.ModuleConfig.SerialConfig.Serial_Baud","id":5},"timeout":{"type":"uint32","id":6},"mode":{"type":".meshtastic.protobuf.ModuleConfig.SerialConfig.Serial_Mode","id":7},"override_console_serial_port":{"type":"bool","id":8}},"nested":{"Serial_Baud":{"values":{"BAUD_DEFAULT":0,"BAUD_110":1,"BAUD_300":2,"BAUD_600":3,"BAUD_1200":4,"BAUD_2400":5,"BAUD_4800":6,"BAUD_9600":7,"BAUD_19200":8,"BAUD_38400":9,"BAUD_57600":10,"BAUD_115200":11,"BAUD_230400":12,"BAUD_460800":13,"BAUD_576000":14,"BAUD_921600":15}},"Serial_Mode":{"values":{"DEFAULT":0,"SIMPLE":1,"PROTO":2,"TEXTMSG":3,"NMEA":4,"CALTOPO":5,"WS85":6,"VE_DIRECT":7,"MS_CONFIG":8,"LOG":9,"LOGTEXT":10}}}},"ExternalNotificationConfig":{"fields":{"enabled":{"type":"bool","id":1},"output_ms":{"type":"uint32","id":2},"output":{"type":"uint32","id":3},"output_vibra":{"type":"uint32","id":8},"output_buzzer":{"type":"uint32","id":9},"active":{"type":"bool","id":4},"alert_message":{"type":"bool","id":5},"alert_message_vibra":{"type":"bool","id":10},"alert_message_buzzer":{"type":"bool","id":11},"alert_bell":{"type":"bool","id":6},"alert_bell_vibra":{"type":"bool","id":12},"alert_bell_buzzer":{"type":"bool","id":13},"use_pwm":{"type":"bool","id":7},"nag_timeout":{"type":"uint32","id":14},"use_i2s_as_buzzer":{"type":"bool","id":15}}},"StoreForwardConfig":{"fields":{"enabled":{"type":"bool","id":1},"heartbeat":{"type":"bool","id":2},"records":{"type":"uint32","id":3},"history_return_max":{"type":"uint32","id":4},"history_return_window":{"type":"uint32","id":5},"is_server":{"type":"bool","id":6}}},"RangeTestConfig":{"fields":{"enabled":{"type":"bool","id":1},"sender":{"type":"uint32","id":2},"save":{"type":"bool","id":3},"clear_on_reboot":{"type":"bool","id":4}}},"TelemetryConfig":{"fields":{"device_update_interval":{"type":"uint32","id":1},"environment_update_interval":{"type":"uint32","id":2},"environment_measurement_enabled":{"type":"bool","id":3},"environment_screen_enabled":{"type":"bool","id":4},"environment_display_fahrenheit":{"type":"bool","id":5},"air_quality_enabled":{"type":"bool","id":6},"air_quality_interval":{"type":"uint32","id":7},"power_measurement_enabled":{"type":"bool","id":8},"power_update_interval":{"type":"uint32","id":9},"power_screen_enabled":{"type":"bool","id":10},"health_measurement_enabled":{"type":"bool","id":11},"health_update_interval":{"type":"uint32","id":12},"health_screen_enabled":{"type":"bool","id":13},"device_telemetry_enabled":{"type":"bool","id":14},"air_quality_screen_enabled":{"type":"bool","id":15}}},"CannedMessageConfig":{"fields":{"rotary1_enabled":{"type":"bool","id":1},"inputbroker_pin_a":{"type":"uint32","id":2},"inputbroker_pin_b":{"type":"uint32","id":3},"inputbroker_pin_press":{"type":"uint32","id":4},"inputbroker_event_cw":{"type":".meshtastic.protobuf.ModuleConfig.CannedMessageConfig.InputEventChar","id":5},"inputbroker_event_ccw":{"type":".meshtastic.protobuf.ModuleConfig.CannedMessageConfig.InputEventChar","id":6},"inputbroker_event_press":{"type":".meshtastic.protobuf.ModuleConfig.CannedMessageConfig.InputEventChar","id":7},"updown1_enabled":{"type":"bool","id":8},"enabled":{"type":"bool","id":9},"allow_input_source":{"type":"string","id":10},"send_bell":{"type":"bool","id":11}},"nested":{"InputEventChar":{"values":{"NONE":0,"UP":17,"DOWN":18,"LEFT":19,"RIGHT":20,"SELECT":10,"BACK":27,"CANCEL":24}}}},"AmbientLightingConfig":{"fields":{"led_state":{"type":"bool","id":1},"current":{"type":"uint32","id":2},"red":{"type":"uint32","id":3},"green":{"type":"uint32","id":4},"blue":{"type":"uint32","id":5}}},"StatusMessageConfig":{"fields":{"node_status":{"type":"string","id":1}}},"TAKConfig":{"fields":{"team":{"type":".meshtastic.protobuf.Team","id":1},"role":{"type":".meshtastic.protobuf.MemberRole","id":2}}}}},"RemoteHardwarePin":{"fields":{"gpio_pin":{"type":"uint32","id":1},"name":{"type":"string","id":2},"type":{"type":".meshtastic.protobuf.RemoteHardwarePinType","id":3}}},"PortNum":{"values":{"UNKNOWN_APP":0,"TEXT_MESSAGE_APP":1,"REMOTE_HARDWARE_APP":2,"POSITION_APP":3,"NODEINFO_APP":4,"ROUTING_APP":5,"ADMIN_APP":6,"TEXT_MESSAGE_COMPRESSED_APP":7,"WAYPOINT_APP":8,"AUDIO_APP":9,"DETECTION_SENSOR_APP":10,"ALERT_APP":11,"KEY_VERIFICATION_APP":12,"REMOTE_SHELL_APP":13,"REPLY_APP":32,"IP_TUNNEL_APP":33,"PAXCOUNTER_APP":34,"STORE_FORWARD_PLUSPLUS_APP":35,"NODE_STATUS_APP":36,"SERIAL_APP":64,"STORE_FORWARD_APP":65,"RANGE_TEST_APP":66,"TELEMETRY_APP":67,"ZPS_APP":68,"SIMULATOR_APP":69,"TRACEROUTE_APP":70,"NEIGHBORINFO_APP":71,"ATAK_PLUGIN":72,"MAP_REPORT_APP":73,"POWERSTRESS_APP":74,"LORAWAN_BRIDGE":75,"RETICULUM_TUNNEL_APP":76,"CAYENNE_APP":77,"ATAK_PLUGIN_V2":78,"GROUPALARM_APP":112,"PRIVATE_APP":256,"ATAK_FORWARDER":257,"MAX":511}},"TelemetrySensorType":{"values":{"SENSOR_UNSET":0,"BME280":1,"BME680":2,"MCP9808":3,"INA260":4,"INA219":5,"BMP280":6,"SHTC3":7,"LPS22":8,"QMC6310":9,"QMI8658":10,"QMC5883L":11,"SHT31":12,"PMSA003I":13,"INA3221":14,"BMP085":15,"RCWL9620":16,"SHT4X":17,"VEML7700":18,"MLX90632":19,"OPT3001":20,"LTR390UV":21,"TSL25911FN":22,"AHT10":23,"DFROBOT_LARK":24,"NAU7802":25,"BMP3XX":26,"ICM20948":27,"MAX17048":28,"CUSTOM_SENSOR":29,"MAX30102":30,"MLX90614":31,"SCD4X":32,"RADSENS":33,"INA226":34,"DFROBOT_RAIN":35,"DPS310":36,"RAK12035":37,"MAX17261":38,"PCT2075":39,"ADS1X15":40,"ADS1X15_ALT":41,"SFA30":42,"SEN5X":43,"TSL2561":44,"BH1750":45,"HDC1080":46,"SHT21":47,"STC31":48,"SCD30":49,"SHTXX":50,"DS248X":51,"MMC5983MA":52,"ICM42607P":53}},"DeviceMetrics":{"fields":{"battery_level":{"type":"uint32","id":1},"voltage":{"type":"float","id":2},"channel_utilization":{"type":"float","id":3},"air_util_tx":{"type":"float","id":4},"uptime_seconds":{"type":"uint32","id":5}}},"EnvironmentMetrics":{"fields":{"temperature":{"type":"float","id":1},"relative_humidity":{"type":"float","id":2},"barometric_pressure":{"type":"float","id":3},"gas_resistance":{"type":"float","id":4},"voltage":{"type":"float","id":5},"current":{"type":"float","id":6},"iaq":{"type":"uint32","id":7},"distance":{"type":"float","id":8},"lux":{"type":"float","id":9},"white_lux":{"type":"float","id":10},"ir_lux":{"type":"float","id":11},"uv_lux":{"type":"float","id":12},"wind_direction":{"type":"uint32","id":13},"wind_speed":{"type":"float","id":14},"weight":{"type":"float","id":15},"wind_gust":{"type":"float","id":16},"wind_lull":{"type":"float","id":17},"radiation":{"type":"float","id":18},"rainfall_1h":{"type":"float","id":19},"rainfall_24h":{"type":"float","id":20},"soil_moisture":{"type":"uint32","id":21},"soil_temperature":{"type":"float","id":22},"one_wire_temperature":{"type":"float","id":23,"rule":"repeated"}}},"PowerMetrics":{"fields":{"ch1_voltage":{"type":"float","id":1},"ch1_current":{"type":"float","id":2},"ch2_voltage":{"type":"float","id":3},"ch2_current":{"type":"float","id":4},"ch3_voltage":{"type":"float","id":5},"ch3_current":{"type":"float","id":6},"ch4_voltage":{"type":"float","id":7},"ch4_current":{"type":"float","id":8},"ch5_voltage":{"type":"float","id":9},"ch5_current":{"type":"float","id":10},"ch6_voltage":{"type":"float","id":11},"ch6_current":{"type":"float","id":12},"ch7_voltage":{"type":"float","id":13},"ch7_current":{"type":"float","id":14},"ch8_voltage":{"type":"float","id":15},"ch8_current":{"type":"float","id":16}}},"AirQualityMetrics":{"fields":{"pm10_standard":{"type":"uint32","id":1},"pm25_standard":{"type":"uint32","id":2},"pm100_standard":{"type":"uint32","id":3},"pm10_environmental":{"type":"uint32","id":4},"pm25_environmental":{"type":"uint32","id":5},"pm100_environmental":{"type":"uint32","id":6},"particles_03um":{"type":"uint32","id":7},"particles_05um":{"type":"uint32","id":8},"particles_10um":{"type":"uint32","id":9},"particles_25um":{"type":"uint32","id":10},"particles_50um":{"type":"uint32","id":11},"particles_100um":{"type":"uint32","id":12},"co2":{"type":"uint32","id":13},"co2_temperature":{"type":"float","id":14},"co2_humidity":{"type":"float","id":15},"form_formaldehyde":{"type":"float","id":16},"form_humidity":{"type":"float","id":17},"form_temperature":{"type":"float","id":18},"pm40_standard":{"type":"uint32","id":19},"particles_40um":{"type":"uint32","id":20},"pm_temperature":{"type":"float","id":21},"pm_humidity":{"type":"float","id":22},"pm_voc_idx":{"type":"float","id":23},"pm_nox_idx":{"type":"float","id":24},"particles_tps":{"type":"float","id":25}}},"LocalStats":{"fields":{"uptime_seconds":{"type":"uint32","id":1},"channel_utilization":{"type":"float","id":2},"air_util_tx":{"type":"float","id":3},"num_packets_tx":{"type":"uint32","id":4},"num_packets_rx":{"type":"uint32","id":5},"num_packets_rx_bad":{"type":"uint32","id":6},"num_online_nodes":{"type":"uint32","id":7},"num_total_nodes":{"type":"uint32","id":8},"num_rx_dupe":{"type":"uint32","id":9},"num_tx_relay":{"type":"uint32","id":10},"num_tx_relay_canceled":{"type":"uint32","id":11},"heap_total_bytes":{"type":"uint32","id":12},"heap_free_bytes":{"type":"uint32","id":13},"num_tx_dropped":{"type":"uint32","id":14},"noise_floor":{"type":"int32","id":15}}},"TrafficManagementStats":{"fields":{"packets_inspected":{"type":"uint32","id":1},"position_dedup_drops":{"type":"uint32","id":2},"nodeinfo_cache_hits":{"type":"uint32","id":3},"rate_limit_drops":{"type":"uint32","id":4},"unknown_packet_drops":{"type":"uint32","id":5},"hop_exhausted_packets":{"type":"uint32","id":6},"router_hops_preserved":{"type":"uint32","id":7}}},"HealthMetrics":{"fields":{"heart_bpm":{"type":"uint32","id":1},"spO2":{"type":"uint32","id":2},"temperature":{"type":"float","id":3}}},"HostMetrics":{"fields":{"uptime_seconds":{"type":"uint32","id":1},"freemem_bytes":{"type":"uint64","id":2},"diskfree1_bytes":{"type":"uint64","id":3},"diskfree2_bytes":{"type":"uint64","id":4},"diskfree3_bytes":{"type":"uint64","id":5},"load1":{"type":"uint32","id":6},"load5":{"type":"uint32","id":7},"load15":{"type":"uint32","id":8},"user_string":{"type":"string","id":9}}},"Telemetry":{"fields":{"time":{"type":"fixed32","id":1},"device_metrics":{"type":".meshtastic.protobuf.DeviceMetrics","id":2},"environment_metrics":{"type":".meshtastic.protobuf.EnvironmentMetrics","id":3},"air_quality_metrics":{"type":".meshtastic.protobuf.AirQualityMetrics","id":4},"power_metrics":{"type":".meshtastic.protobuf.PowerMetrics","id":5},"local_stats":{"type":".meshtastic.protobuf.LocalStats","id":6},"health_metrics":{"type":".meshtastic.protobuf.HealthMetrics","id":7},"host_metrics":{"type":".meshtastic.protobuf.HostMetrics","id":8},"traffic_management_stats":{"type":".meshtastic.protobuf.TrafficManagementStats","id":9}},"oneofs":{"variant":{"oneof":["device_metrics","environment_metrics","air_quality_metrics","power_metrics","local_stats","health_metrics","host_metrics","traffic_management_stats"]}}},"Nau7802Config":{"fields":{"zeroOffset":{"type":"int32","id":1},"calibrationFactor":{"type":"float","id":2}}},"SEN5XState":{"fields":{"last_cleaning_time":{"type":"uint32","id":1},"last_cleaning_valid":{"type":"bool","id":2},"one_shot_mode":{"type":"bool","id":3},"voc_state_time":{"type":"uint32","id":4},"voc_state_valid":{"type":"bool","id":5},"voc_state_array":{"type":"fixed64","id":6}}},"XModem":{"fields":{"control":{"type":".meshtastic.protobuf.XModem.Control","id":1},"seq":{"type":"uint32","id":2},"crc16":{"type":"uint32","id":3},"buffer":{"type":"bytes","id":4}},"nested":{"Control":{"values":{"NUL":0,"SOH":1,"STX":2,"EOT":4,"ACK":6,"NAK":21,"CAN":24,"CTRLZ":26}}}},"HardwareModel":{"values":{"UNSET":0,"TLORA_V2":1,"TLORA_V1":2,"TLORA_V2_1_1P6":3,"TBEAM":4,"HELTEC_V2_0":5,"TBEAM_V0P7":6,"T_ECHO":7,"TLORA_V1_1P3":8,"RAK4631":9,"HELTEC_V2_1":10,"HELTEC_V1":11,"LILYGO_TBEAM_S3_CORE":12,"RAK11200":13,"NANO_G1":14,"TLORA_V2_1_1P8":15,"TLORA_T3_S3":16,"NANO_G1_EXPLORER":17,"NANO_G2_ULTRA":18,"LORA_TYPE":19,"WIPHONE":20,"WIO_WM1110":21,"RAK2560":22,"HELTEC_HRU_3601":23,"HELTEC_WIRELESS_BRIDGE":24,"STATION_G1":25,"RAK11310":26,"SENSELORA_RP2040":27,"SENSELORA_S3":28,"CANARYONE":29,"RP2040_LORA":30,"STATION_G2":31,"LORA_RELAY_V1":32,"T_ECHO_PLUS":33,"PPR":34,"GENIEBLOCKS":35,"NRF52_UNKNOWN":36,"PORTDUINO":37,"ANDROID_SIM":38,"DIY_V1":39,"NRF52840_PCA10059":40,"DR_DEV":41,"M5STACK":42,"HELTEC_V3":43,"HELTEC_WSL_V3":44,"BETAFPV_2400_TX":45,"BETAFPV_900_NANO_TX":46,"RPI_PICO":47,"HELTEC_WIRELESS_TRACKER":48,"HELTEC_WIRELESS_PAPER":49,"T_DECK":50,"T_WATCH_S3":51,"PICOMPUTER_S3":52,"HELTEC_HT62":53,"EBYTE_ESP32_S3":54,"ESP32_S3_PICO":55,"CHATTER_2":56,"HELTEC_WIRELESS_PAPER_V1_0":57,"HELTEC_WIRELESS_TRACKER_V1_0":58,"UNPHONE":59,"TD_LORAC":60,"CDEBYTE_EORA_S3":61,"TWC_MESH_V4":62,"NRF52_PROMICRO_DIY":63,"RADIOMASTER_900_BANDIT_NANO":64,"HELTEC_CAPSULE_SENSOR_V3":65,"HELTEC_VISION_MASTER_T190":66,"HELTEC_VISION_MASTER_E213":67,"HELTEC_VISION_MASTER_E290":68,"HELTEC_MESH_NODE_T114":69,"SENSECAP_INDICATOR":70,"TRACKER_T1000_E":71,"RAK3172":72,"WIO_E5":73,"RADIOMASTER_900_BANDIT":74,"ME25LS01_4Y10TD":75,"RP2040_FEATHER_RFM95":76,"M5STACK_COREBASIC":77,"M5STACK_CORE2":78,"RPI_PICO2":79,"M5STACK_CORES3":80,"SEEED_XIAO_S3":81,"MS24SF1":82,"TLORA_C6":83,"WISMESH_TAP":84,"ROUTASTIC":85,"MESH_TAB":86,"MESHLINK":87,"XIAO_NRF52_KIT":88,"THINKNODE_M1":89,"THINKNODE_M2":90,"T_ETH_ELITE":91,"HELTEC_SENSOR_HUB":92,"MUZI_BASE":93,"HELTEC_MESH_POCKET":94,"SEEED_SOLAR_NODE":95,"NOMADSTAR_METEOR_PRO":96,"CROWPANEL":97,"LINK_32":98,"SEEED_WIO_TRACKER_L1":99,"SEEED_WIO_TRACKER_L1_EINK":100,"MUZI_R1_NEO":101,"T_DECK_PRO":102,"T_LORA_PAGER":103,"M5STACK_RESERVED":104,"WISMESH_TAG":105,"RAK3312":106,"THINKNODE_M5":107,"HELTEC_MESH_SOLAR":108,"T_ECHO_LITE":109,"HELTEC_V4":110,"M5STACK_C6L":111,"M5STACK_CARDPUTER_ADV":112,"HELTEC_WIRELESS_TRACKER_V2":113,"T_WATCH_ULTRA":114,"THINKNODE_M3":115,"WISMESH_TAP_V2":116,"RAK3401":117,"RAK6421":118,"THINKNODE_M4":119,"THINKNODE_M6":120,"MESHSTICK_1262":121,"TBEAM_1_WATT":122,"T5_S3_EPAPER_PRO":123,"TBEAM_BPF":124,"MINI_EPAPER_S3":125,"TDISPLAY_S3_PRO":126,"HELTEC_MESH_NODE_T096":127,"TRACKER_T1000_E_PRO":128,"THINKNODE_M7":129,"THINKNODE_M8":130,"THINKNODE_M9":131,"HELTEC_V4_R8":132,"HELTEC_MESH_NODE_T1":133,"STATION_G3":134,"T_IMPULSE_PLUS":135,"T_ECHO_CARD":136,"SEEED_WIO_TRACKER_L2":137,"CROWPANEL_P4":138,"HELTEC_MESH_TOWER_V2":139,"MESHNOLOGY_W10":140,"PRIVATE_HW":255}},"Constants":{"values":{"ZERO":0,"DATA_PAYLOAD_LEN":233}},"CriticalErrorCode":{"values":{"NONE":0,"TX_WATCHDOG":1,"SLEEP_ENTER_WAIT":2,"NO_RADIO":3,"UNSPECIFIED":4,"UBLOX_UNIT_FAILED":5,"NO_AXP192":6,"INVALID_RADIO_SETTING":7,"TRANSMIT_FAILED":8,"BROWNOUT":9,"SX1262_FAILURE":10,"RADIO_SPI_BUG":11,"FLASH_CORRUPTION_RECOVERABLE":12,"FLASH_CORRUPTION_UNRECOVERABLE":13}},"FirmwareEdition":{"values":{"VANILLA":0,"SMART_CITIZEN":1,"OPEN_SAUCE":16,"DEFCON":17,"BURNING_MAN":18,"HAMVENTION":19,"DIY_EDITION":127}},"ExcludedModules":{"values":{"EXCLUDED_NONE":0,"MQTT_CONFIG":1,"SERIAL_CONFIG":2,"EXTNOTIF_CONFIG":4,"STOREFORWARD_CONFIG":8,"RANGETEST_CONFIG":16,"TELEMETRY_CONFIG":32,"CANNEDMSG_CONFIG":64,"AUDIO_CONFIG":128,"REMOTEHARDWARE_CONFIG":256,"NEIGHBORINFO_CONFIG":512,"AMBIENTLIGHTING_CONFIG":1024,"DETECTIONSENSOR_CONFIG":2048,"PAXCOUNTER_CONFIG":4096,"BLUETOOTH_CONFIG":8192,"NETWORK_CONFIG":16384}},"Position":{"fields":{"latitude_i":{"type":"sfixed32","id":1},"longitude_i":{"type":"sfixed32","id":2},"altitude":{"type":"int32","id":3},"time":{"type":"fixed32","id":4},"location_source":{"type":".meshtastic.protobuf.Position.LocSource","id":5},"altitude_source":{"type":".meshtastic.protobuf.Position.AltSource","id":6},"timestamp":{"type":"fixed32","id":7},"timestamp_millis_adjust":{"type":"int32","id":8},"altitude_hae":{"type":"sint32","id":9},"altitude_geoidal_separation":{"type":"sint32","id":10},"PDOP":{"type":"uint32","id":11},"HDOP":{"type":"uint32","id":12},"VDOP":{"type":"uint32","id":13},"gps_accuracy":{"type":"uint32","id":14},"ground_speed":{"type":"uint32","id":15},"ground_track":{"type":"uint32","id":16},"fix_quality":{"type":"uint32","id":17},"fix_type":{"type":"uint32","id":18},"sats_in_view":{"type":"uint32","id":19},"sensor_id":{"type":"uint32","id":20},"next_update":{"type":"uint32","id":21},"seq_number":{"type":"uint32","id":22},"precision_bits":{"type":"uint32","id":23}},"nested":{"LocSource":{"values":{"LOC_UNSET":0,"LOC_MANUAL":1,"LOC_INTERNAL":2,"LOC_EXTERNAL":3}},"AltSource":{"values":{"ALT_UNSET":0,"ALT_MANUAL":1,"ALT_INTERNAL":2,"ALT_EXTERNAL":3,"ALT_BAROMETRIC":4}}}},"User":{"fields":{"id":{"type":"string","id":1},"long_name":{"type":"string","id":2},"short_name":{"type":"string","id":3},"macaddr":{"type":"bytes","id":4},"hw_model":{"type":".meshtastic.protobuf.HardwareModel","id":5},"is_licensed":{"type":"bool","id":6},"role":{"type":".meshtastic.protobuf.Config.DeviceConfig.Role","id":7},"public_key":{"type":"bytes","id":8},"is_unmessagable":{"type":"bool","id":9}}},"RouteDiscovery":{"fields":{"route":{"type":"fixed32","id":1,"rule":"repeated"},"snr_towards":{"type":"int32","id":2,"rule":"repeated"},"route_back":{"type":"fixed32","id":3,"rule":"repeated"},"snr_back":{"type":"int32","id":4,"rule":"repeated"}}},"Routing":{"fields":{"route_request":{"type":".meshtastic.protobuf.RouteDiscovery","id":1},"route_reply":{"type":".meshtastic.protobuf.RouteDiscovery","id":2},"error_reason":{"type":".meshtastic.protobuf.Routing.Error","id":3}},"oneofs":{"variant":{"oneof":["route_request","route_reply","error_reason"]}},"nested":{"Error":{"values":{"NONE":0,"NO_ROUTE":1,"GOT_NAK":2,"TIMEOUT":3,"NO_INTERFACE":4,"MAX_RETRANSMIT":5,"NO_CHANNEL":6,"TOO_LARGE":7,"NO_RESPONSE":8,"DUTY_CYCLE_LIMIT":9,"BAD_REQUEST":32,"NOT_AUTHORIZED":33,"PKI_FAILED":34,"PKI_UNKNOWN_PUBKEY":35,"ADMIN_BAD_SESSION_KEY":36,"ADMIN_PUBLIC_KEY_UNAUTHORIZED":37,"RATE_LIMIT_EXCEEDED":38,"PKI_SEND_FAIL_PUBLIC_KEY":39}}}},"Data":{"fields":{"portnum":{"type":".meshtastic.protobuf.PortNum","id":1},"payload":{"type":"bytes","id":2},"want_response":{"type":"bool","id":3},"dest":{"type":"fixed32","id":4},"source":{"type":"fixed32","id":5},"request_id":{"type":"fixed32","id":6},"reply_id":{"type":"fixed32","id":7},"emoji":{"type":"fixed32","id":8},"bitfield":{"type":"uint32","id":9}}},"KeyVerification":{"fields":{"nonce":{"type":"uint64","id":1},"hash1":{"type":"bytes","id":2},"hash2":{"type":"bytes","id":3}}},"StoreForwardPlusPlus":{"fields":{"sfpp_message_type":{"type":".meshtastic.protobuf.StoreForwardPlusPlus.SFPP_message_type","id":1},"message_hash":{"type":"bytes","id":2},"commit_hash":{"type":"bytes","id":3},"root_hash":{"type":"bytes","id":4},"message":{"type":"bytes","id":5},"encapsulated_id":{"type":"uint32","id":6},"encapsulated_to":{"type":"uint32","id":7},"encapsulated_from":{"type":"uint32","id":8},"encapsulated_rxtime":{"type":"uint32","id":9},"chain_count":{"type":"uint32","id":10}},"nested":{"SFPP_message_type":{"values":{"CANON_ANNOUNCE":0,"CHAIN_QUERY":1,"LINK_REQUEST":3,"LINK_PROVIDE":4,"LINK_PROVIDE_FIRSTHALF":5,"LINK_PROVIDE_SECONDHALF":6}}}},"RemoteShell":{"fields":{"op":{"type":".meshtastic.protobuf.RemoteShell.OpCode","id":1},"session_id":{"type":"uint32","id":2},"seq":{"type":"uint32","id":3},"ack_seq":{"type":"uint32","id":4},"payload":{"type":"bytes","id":5},"cols":{"type":"uint32","id":6},"rows":{"type":"uint32","id":7},"flags":{"type":"uint32","id":8},"last_tx_seq":{"type":"uint32","id":9},"last_rx_seq":{"type":"uint32","id":10}},"nested":{"OpCode":{"values":{"OP_UNSET":0,"OPEN":1,"INPUT":2,"RESIZE":3,"CLOSE":4,"PING":5,"ACK":6,"OPEN_OK":64,"OUTPUT":65,"CLOSED":66,"ERROR":67,"PONG":68}}}},"Waypoint":{"fields":{"id":{"type":"uint32","id":1},"latitude_i":{"type":"sfixed32","id":2},"longitude_i":{"type":"sfixed32","id":3},"expire":{"type":"uint32","id":4},"locked_to":{"type":"uint32","id":5},"name":{"type":"string","id":6},"description":{"type":"string","id":7},"icon":{"type":"fixed32","id":8}}},"StatusMessage":{"fields":{"status":{"type":"string","id":1}}},"MqttClientProxyMessage":{"fields":{"topic":{"type":"string","id":1},"data":{"type":"bytes","id":2},"text":{"type":"string","id":3},"retained":{"type":"bool","id":4}},"oneofs":{"payload_variant":{"oneof":["data","text"]}}},"MeshPacket":{"fields":{"from":{"type":"fixed32","id":1},"to":{"type":"fixed32","id":2},"channel":{"type":"uint32","id":3},"decoded":{"type":".meshtastic.protobuf.Data","id":4},"encrypted":{"type":"bytes","id":5},"id":{"type":"fixed32","id":6},"rx_time":{"type":"fixed32","id":7},"rx_snr":{"type":"float","id":8},"hop_limit":{"type":"uint32","id":9},"want_ack":{"type":"bool","id":10},"priority":{"type":".meshtastic.protobuf.MeshPacket.Priority","id":11},"rx_rssi":{"type":"int32","id":12},"delayed":{"type":".meshtastic.protobuf.MeshPacket.Delayed","id":13},"via_mqtt":{"type":"bool","id":14},"hop_start":{"type":"uint32","id":15},"public_key":{"type":"bytes","id":16},"pki_encrypted":{"type":"bool","id":17},"next_hop":{"type":"uint32","id":18},"relay_node":{"type":"uint32","id":19},"tx_after":{"type":"uint32","id":20},"transport_mechanism":{"type":".meshtastic.protobuf.MeshPacket.TransportMechanism","id":21}},"oneofs":{"payload_variant":{"oneof":["decoded","encrypted"]}},"nested":{"Priority":{"values":{"UNSET":0,"MIN":1,"BACKGROUND":10,"DEFAULT":64,"RELIABLE":70,"RESPONSE":80,"HIGH":100,"ALERT":110,"ACK":120,"MAX":127}},"Delayed":{"values":{"NO_DELAY":0,"DELAYED_BROADCAST":1,"DELAYED_DIRECT":2}},"TransportMechanism":{"values":{"TRANSPORT_INTERNAL":0,"TRANSPORT_LORA":1,"TRANSPORT_LORA_ALT1":2,"TRANSPORT_LORA_ALT2":3,"TRANSPORT_LORA_ALT3":4,"TRANSPORT_MQTT":5,"TRANSPORT_MULTICAST_UDP":6,"TRANSPORT_API":7}}}},"NodeInfo":{"fields":{"num":{"type":"uint32","id":1},"user":{"type":".meshtastic.protobuf.User","id":2},"position":{"type":".meshtastic.protobuf.Position","id":3},"snr":{"type":"float","id":4},"last_heard":{"type":"fixed32","id":5},"device_metrics":{"type":".meshtastic.protobuf.DeviceMetrics","id":6},"channel":{"type":"uint32","id":7},"via_mqtt":{"type":"bool","id":8},"hops_away":{"type":"uint32","id":9},"is_favorite":{"type":"bool","id":10},"is_ignored":{"type":"bool","id":11},"is_key_manually_verified":{"type":"bool","id":12},"is_muted":{"type":"bool","id":13}}},"MyNodeInfo":{"fields":{"my_node_num":{"type":"uint32","id":1},"reboot_count":{"type":"uint32","id":8},"min_app_version":{"type":"uint32","id":11},"device_id":{"type":"bytes","id":12},"pio_env":{"type":"string","id":13},"firmware_edition":{"type":".meshtastic.protobuf.FirmwareEdition","id":14},"nodedb_count":{"type":"uint32","id":15}}},"LogRecord":{"fields":{"message":{"type":"string","id":1},"time":{"type":"fixed32","id":2},"source":{"type":"string","id":3},"level":{"type":".meshtastic.protobuf.LogRecord.Level","id":4}},"nested":{"Level":{"values":{"UNSET":0,"CRITICAL":50,"ERROR":40,"WARNING":30,"INFO":20,"DEBUG":10,"TRACE":5}}}},"QueueStatus":{"fields":{"res":{"type":"int32","id":1},"free":{"type":"uint32","id":2},"maxlen":{"type":"uint32","id":3},"mesh_packet_id":{"type":"uint32","id":4}}},"FromRadio":{"fields":{"id":{"type":"uint32","id":1},"packet":{"type":".meshtastic.protobuf.MeshPacket","id":2},"my_info":{"type":".meshtastic.protobuf.MyNodeInfo","id":3},"node_info":{"type":".meshtastic.protobuf.NodeInfo","id":4},"config":{"type":".meshtastic.protobuf.Config","id":5},"log_record":{"type":".meshtastic.protobuf.LogRecord","id":6},"config_complete_id":{"type":"uint32","id":7},"rebooted":{"type":"bool","id":8},"moduleConfig":{"type":".meshtastic.protobuf.ModuleConfig","id":9},"channel":{"type":".meshtastic.protobuf.Channel","id":10},"queueStatus":{"type":".meshtastic.protobuf.QueueStatus","id":11},"xmodemPacket":{"type":".meshtastic.protobuf.XModem","id":12},"metadata":{"type":".meshtastic.protobuf.DeviceMetadata","id":13},"mqttClientProxyMessage":{"type":".meshtastic.protobuf.MqttClientProxyMessage","id":14},"fileInfo":{"type":".meshtastic.protobuf.FileInfo","id":15},"clientNotification":{"type":".meshtastic.protobuf.ClientNotification","id":16},"deviceuiConfig":{"type":".meshtastic.protobuf.DeviceUIConfig","id":17},"lockdown_status":{"type":".meshtastic.protobuf.LockdownStatus","id":18}},"oneofs":{"payload_variant":{"oneof":["packet","my_info","node_info","config","log_record","config_complete_id","rebooted","moduleConfig","channel","queueStatus","xmodemPacket","metadata","mqttClientProxyMessage","fileInfo","clientNotification","deviceuiConfig","lockdown_status"]}}},"LockdownStatus":{"fields":{"state":{"type":".meshtastic.protobuf.LockdownStatus.State","id":1},"lock_reason":{"type":"string","id":2},"boots_remaining":{"type":"uint32","id":3},"valid_until_epoch":{"type":"uint32","id":4},"backoff_seconds":{"type":"uint32","id":5}},"nested":{"State":{"values":{"STATE_UNSPECIFIED":0,"NEEDS_PROVISION":1,"LOCKED":2,"UNLOCKED":3,"UNLOCK_FAILED":4}}}},"ClientNotification":{"fields":{"reply_id":{"type":"uint32","id":1},"time":{"type":"fixed32","id":2},"level":{"type":".meshtastic.protobuf.LogRecord.Level","id":3},"message":{"type":"string","id":4},"key_verification_number_inform":{"type":".meshtastic.protobuf.KeyVerificationNumberInform","id":11},"key_verification_number_request":{"type":".meshtastic.protobuf.KeyVerificationNumberRequest","id":12},"key_verification_final":{"type":".meshtastic.protobuf.KeyVerificationFinal","id":13},"duplicated_public_key":{"type":".meshtastic.protobuf.DuplicatedPublicKey","id":14},"low_entropy_key":{"type":".meshtastic.protobuf.LowEntropyKey","id":15}},"oneofs":{"payload_variant":{"oneof":["key_verification_number_inform","key_verification_number_request","key_verification_final","duplicated_public_key","low_entropy_key"]}}},"KeyVerificationNumberInform":{"fields":{"nonce":{"type":"uint64","id":1},"remote_longname":{"type":"string","id":2},"security_number":{"type":"uint32","id":3}}},"KeyVerificationNumberRequest":{"fields":{"nonce":{"type":"uint64","id":1},"remote_longname":{"type":"string","id":2}}},"KeyVerificationFinal":{"fields":{"nonce":{"type":"uint64","id":1},"remote_longname":{"type":"string","id":2},"isSender":{"type":"bool","id":3},"verification_characters":{"type":"string","id":4}}},"DuplicatedPublicKey":{"fields":{}},"LowEntropyKey":{"fields":{}},"FileInfo":{"fields":{"file_name":{"type":"string","id":1},"size_bytes":{"type":"uint32","id":2}}},"ToRadio":{"fields":{"packet":{"type":".meshtastic.protobuf.MeshPacket","id":1},"want_config_id":{"type":"uint32","id":3},"disconnect":{"type":"bool","id":4},"xmodemPacket":{"type":".meshtastic.protobuf.XModem","id":5},"mqttClientProxyMessage":{"type":".meshtastic.protobuf.MqttClientProxyMessage","id":6},"heartbeat":{"type":".meshtastic.protobuf.Heartbeat","id":7}},"oneofs":{"payload_variant":{"oneof":["packet","want_config_id","disconnect","xmodemPacket","mqttClientProxyMessage","heartbeat"]}}},"Compressed":{"fields":{"portnum":{"type":".meshtastic.protobuf.PortNum","id":1},"data":{"type":"bytes","id":2}}},"NeighborInfo":{"fields":{"node_id":{"type":"uint32","id":1},"last_sent_by_id":{"type":"uint32","id":2},"node_broadcast_interval_secs":{"type":"uint32","id":3},"neighbors":{"type":".meshtastic.protobuf.Neighbor","id":4,"rule":"repeated"}}},"Neighbor":{"fields":{"node_id":{"type":"uint32","id":1},"snr":{"type":"float","id":2},"last_rx_time":{"type":"fixed32","id":3},"node_broadcast_interval_secs":{"type":"uint32","id":4}}},"DeviceMetadata":{"fields":{"firmware_version":{"type":"string","id":1},"device_state_version":{"type":"uint32","id":2},"canShutdown":{"type":"bool","id":3},"hasWifi":{"type":"bool","id":4},"hasBluetooth":{"type":"bool","id":5},"hasEthernet":{"type":"bool","id":6},"role":{"type":".meshtastic.protobuf.Config.DeviceConfig.Role","id":7},"position_flags":{"type":"uint32","id":8},"hw_model":{"type":".meshtastic.protobuf.HardwareModel","id":9},"hasRemoteHardware":{"type":"bool","id":10},"hasPKC":{"type":"bool","id":11},"excluded_modules":{"type":"uint32","id":12}}},"Heartbeat":{"fields":{"nonce":{"type":"uint32","id":1}}},"NodeRemoteHardwarePin":{"fields":{"node_num":{"type":"uint32","id":1},"pin":{"type":".meshtastic.protobuf.RemoteHardwarePin","id":2}}},"ChunkedPayload":{"fields":{"payload_id":{"type":"uint32","id":1},"chunk_count":{"type":"uint32","id":2},"chunk_index":{"type":"uint32","id":3},"payload_chunk":{"type":"bytes","id":4}}},"resend_chunks":{"fields":{"chunks":{"type":"uint32","id":1,"rule":"repeated"}}},"ChunkedPayloadResponse":{"fields":{"payload_id":{"type":"uint32","id":1},"request_transfer":{"type":"bool","id":2},"accept_transfer":{"type":"bool","id":3},"resend_chunks":{"type":".meshtastic.protobuf.resend_chunks","id":4}},"oneofs":{"payload_variant":{"oneof":["request_transfer","accept_transfer","resend_chunks"]}}},"DeviceConnectionStatus":{"fields":{"wifi":{"type":".meshtastic.protobuf.WifiConnectionStatus","id":1},"ethernet":{"type":".meshtastic.protobuf.EthernetConnectionStatus","id":2},"bluetooth":{"type":".meshtastic.protobuf.BluetoothConnectionStatus","id":3},"serial":{"type":".meshtastic.protobuf.SerialConnectionStatus","id":4}}},"WifiConnectionStatus":{"fields":{"status":{"type":".meshtastic.protobuf.NetworkConnectionStatus","id":1},"ssid":{"type":"string","id":2},"rssi":{"type":"int32","id":3}}},"EthernetConnectionStatus":{"fields":{"status":{"type":".meshtastic.protobuf.NetworkConnectionStatus","id":1}}},"NetworkConnectionStatus":{"fields":{"ip_address":{"type":"fixed32","id":1},"is_connected":{"type":"bool","id":2},"is_mqtt_connected":{"type":"bool","id":3},"is_syslog_connected":{"type":"bool","id":4}}},"BluetoothConnectionStatus":{"fields":{"pin":{"type":"uint32","id":1},"rssi":{"type":"int32","id":2},"is_connected":{"type":"bool","id":3}}},"SerialConnectionStatus":{"fields":{"baud":{"type":"uint32","id":1},"is_connected":{"type":"bool","id":2}}},"OTAMode":{"values":{"NO_REBOOT_OTA":0,"OTA_BLE":1,"OTA_WIFI":2}},"AdminMessage":{"fields":{"session_passkey":{"type":"bytes","id":101},"get_channel_request":{"type":"uint32","id":1},"get_channel_response":{"type":".meshtastic.protobuf.Channel","id":2},"get_owner_request":{"type":"bool","id":3},"get_owner_response":{"type":".meshtastic.protobuf.User","id":4},"get_config_request":{"type":".meshtastic.protobuf.AdminMessage.ConfigType","id":5},"get_config_response":{"type":".meshtastic.protobuf.Config","id":6},"get_module_config_request":{"type":".meshtastic.protobuf.AdminMessage.ModuleConfigType","id":7},"get_module_config_response":{"type":".meshtastic.protobuf.ModuleConfig","id":8},"get_canned_message_module_messages_request":{"type":"bool","id":10},"get_canned_message_module_messages_response":{"type":"string","id":11},"get_device_metadata_request":{"type":"bool","id":12},"get_device_metadata_response":{"type":".meshtastic.protobuf.DeviceMetadata","id":13},"get_ringtone_request":{"type":"bool","id":14},"get_ringtone_response":{"type":"string","id":15},"get_device_connection_status_request":{"type":"bool","id":16},"get_device_connection_status_response":{"type":".meshtastic.protobuf.DeviceConnectionStatus","id":17},"set_ham_mode":{"type":".meshtastic.protobuf.HamParameters","id":18},"get_node_remote_hardware_pins_request":{"type":"bool","id":19},"get_node_remote_hardware_pins_response":{"type":".meshtastic.protobuf.NodeRemoteHardwarePinsResponse","id":20},"enter_dfu_mode_request":{"type":"bool","id":21},"delete_file_request":{"type":"string","id":22},"set_scale":{"type":"uint32","id":23},"backup_preferences":{"type":".meshtastic.protobuf.AdminMessage.BackupLocation","id":24},"restore_preferences":{"type":".meshtastic.protobuf.AdminMessage.BackupLocation","id":25},"remove_backup_preferences":{"type":".meshtastic.protobuf.AdminMessage.BackupLocation","id":26},"send_input_event":{"type":".meshtastic.protobuf.AdminMessage.InputEvent","id":27},"set_owner":{"type":".meshtastic.protobuf.User","id":32},"set_channel":{"type":".meshtastic.protobuf.Channel","id":33},"set_config":{"type":".meshtastic.protobuf.Config","id":34},"set_module_config":{"type":".meshtastic.protobuf.ModuleConfig","id":35},"set_canned_message_module_messages":{"type":"string","id":36},"set_ringtone_message":{"type":"string","id":37},"remove_by_nodenum":{"type":"uint32","id":38},"set_favorite_node":{"type":"uint32","id":39},"remove_favorite_node":{"type":"uint32","id":40},"set_fixed_position":{"type":".meshtastic.protobuf.Position","id":41},"remove_fixed_position":{"type":"bool","id":42},"set_time_only":{"type":"fixed32","id":43},"get_ui_config_request":{"type":"bool","id":44},"get_ui_config_response":{"type":".meshtastic.protobuf.DeviceUIConfig","id":45},"store_ui_config":{"type":".meshtastic.protobuf.DeviceUIConfig","id":46},"set_ignored_node":{"type":"uint32","id":47},"remove_ignored_node":{"type":"uint32","id":48},"toggle_muted_node":{"type":"uint32","id":49},"begin_edit_settings":{"type":"bool","id":64},"commit_edit_settings":{"type":"bool","id":65},"add_contact":{"type":".meshtastic.protobuf.SharedContact","id":66},"key_verification":{"type":".meshtastic.protobuf.KeyVerificationAdmin","id":67},"factory_reset_device":{"type":"int32","id":94},"reboot_ota_seconds":{"type":"int32","id":95},"exit_simulator":{"type":"bool","id":96},"reboot_seconds":{"type":"int32","id":97},"shutdown_seconds":{"type":"int32","id":98},"factory_reset_config":{"type":"int32","id":99},"nodedb_reset":{"type":"bool","id":100},"ota_request":{"type":".meshtastic.protobuf.AdminMessage.OTAEvent","id":102},"sensor_config":{"type":".meshtastic.protobuf.SensorConfig","id":103},"lockdown_auth":{"type":".meshtastic.protobuf.LockdownAuth","id":104}},"oneofs":{"payload_variant":{"oneof":["get_channel_request","get_channel_response","get_owner_request","get_owner_response","get_config_request","get_config_response","get_module_config_request","get_module_config_response","get_canned_message_module_messages_request","get_canned_message_module_messages_response","get_device_metadata_request","get_device_metadata_response","get_ringtone_request","get_ringtone_response","get_device_connection_status_request","get_device_connection_status_response","set_ham_mode","get_node_remote_hardware_pins_request","get_node_remote_hardware_pins_response","enter_dfu_mode_request","delete_file_request","set_scale","backup_preferences","restore_preferences","remove_backup_preferences","send_input_event","set_owner","set_channel","set_config","set_module_config","set_canned_message_module_messages","set_ringtone_message","remove_by_nodenum","set_favorite_node","remove_favorite_node","set_fixed_position","remove_fixed_position","set_time_only","get_ui_config_request","get_ui_config_response","store_ui_config","set_ignored_node","remove_ignored_node","toggle_muted_node","begin_edit_settings","commit_edit_settings","add_contact","key_verification","factory_reset_device","reboot_ota_seconds","exit_simulator","reboot_seconds","shutdown_seconds","factory_reset_config","nodedb_reset","ota_request","sensor_config","lockdown_auth"]}},"nested":{"ConfigType":{"values":{"DEVICE_CONFIG":0,"POSITION_CONFIG":1,"POWER_CONFIG":2,"NETWORK_CONFIG":3,"DISPLAY_CONFIG":4,"LORA_CONFIG":5,"BLUETOOTH_CONFIG":6,"SECURITY_CONFIG":7,"SESSIONKEY_CONFIG":8,"DEVICEUI_CONFIG":9}},"ModuleConfigType":{"values":{"MQTT_CONFIG":0,"SERIAL_CONFIG":1,"EXTNOTIF_CONFIG":2,"STOREFORWARD_CONFIG":3,"RANGETEST_CONFIG":4,"TELEMETRY_CONFIG":5,"CANNEDMSG_CONFIG":6,"AUDIO_CONFIG":7,"REMOTEHARDWARE_CONFIG":8,"NEIGHBORINFO_CONFIG":9,"AMBIENTLIGHTING_CONFIG":10,"DETECTIONSENSOR_CONFIG":11,"PAXCOUNTER_CONFIG":12,"STATUSMESSAGE_CONFIG":13,"TRAFFICMANAGEMENT_CONFIG":14,"TAK_CONFIG":15}},"BackupLocation":{"values":{"FLASH":0,"SD":1}},"InputEvent":{"fields":{"event_code":{"type":"uint32","id":1},"kb_char":{"type":"uint32","id":2},"touch_x":{"type":"uint32","id":3},"touch_y":{"type":"uint32","id":4}}},"OTAEvent":{"fields":{"reboot_ota_mode":{"type":".meshtastic.protobuf.OTAMode","id":1},"ota_hash":{"type":"bytes","id":2}}}}},"LockdownAuth":{"fields":{"passphrase":{"type":"bytes","id":1},"boots_remaining":{"type":"uint32","id":2},"valid_until_epoch":{"type":"uint32","id":3},"lock_now":{"type":"bool","id":4}}},"HamParameters":{"fields":{"call_sign":{"type":"string","id":1},"tx_power":{"type":"int32","id":2},"frequency":{"type":"float","id":3},"short_name":{"type":"string","id":4}}},"NodeRemoteHardwarePinsResponse":{"fields":{"node_remote_hardware_pins":{"type":".meshtastic.protobuf.NodeRemoteHardwarePin","id":1,"rule":"repeated"}}},"SharedContact":{"fields":{"node_num":{"type":"uint32","id":1},"user":{"type":".meshtastic.protobuf.User","id":2},"should_ignore":{"type":"bool","id":3},"manually_verified":{"type":"bool","id":4}}},"KeyVerificationAdmin":{"fields":{"message_type":{"type":".meshtastic.protobuf.KeyVerificationAdmin.MessageType","id":1},"remote_nodenum":{"type":"uint32","id":2},"nonce":{"type":"uint64","id":3},"security_number":{"type":"uint32","id":4}},"nested":{"MessageType":{"values":{"INITIATE_VERIFICATION":0,"PROVIDE_SECURITY_NUMBER":1,"DO_VERIFY":2,"DO_NOT_VERIFY":3}}}},"SensorConfig":{"fields":{"scd4x_config":{"type":".meshtastic.protobuf.SCD4X_config","id":1},"sen5x_config":{"type":".meshtastic.protobuf.SEN5X_config","id":2},"scd30_config":{"type":".meshtastic.protobuf.SCD30_config","id":3},"shtxx_config":{"type":".meshtastic.protobuf.SHTXX_config","id":4}}},"SCD4X_config":{"fields":{"set_asc":{"type":"bool","id":1},"set_target_co2_conc":{"type":"uint32","id":2},"set_temperature":{"type":"float","id":3},"set_altitude":{"type":"uint32","id":4},"set_ambient_pressure":{"type":"uint32","id":5},"factory_reset":{"type":"bool","id":6},"set_power_mode":{"type":"bool","id":7}}},"SEN5X_config":{"fields":{"set_temperature":{"type":"float","id":1},"set_one_shot_mode":{"type":"bool","id":2}}},"SCD30_config":{"fields":{"set_asc":{"type":"bool","id":1},"set_target_co2_conc":{"type":"uint32","id":2},"set_temperature":{"type":"float","id":3},"set_altitude":{"type":"uint32","id":4},"set_measurement_interval":{"type":"uint32","id":5},"soft_reset":{"type":"bool","id":6}}},"SHTXX_config":{"fields":{"set_accuracy":{"type":"uint32","id":1}}},"ChannelSet":{"fields":{"settings":{"type":".meshtastic.protobuf.ChannelSettings","id":1,"rule":"repeated"},"lora_config":{"type":".meshtastic.protobuf.Config.LoRaConfig","id":2}}}}}}}}}</script>
+<script>
+{
+// ================================================================ protocolo Meshtastic
+const root = protobuf.Root.fromJSON(JSON.parse(document.getElementById("esquema").textContent));
+const T = n => root.lookupType("meshtastic." + n);
+const ToRadio = T("ToRadio"), FromRadio = T("FromRadio"), AdminMessage = T("AdminMessage"), Routing = T("Routing");
+const User = T("User"), Position = T("Position"), Telemetry = T("Telemetry"), RouteDiscovery = T("RouteDiscovery");
+const OBJ = {enums: String, longs: Number, defaults: false};
+const BCAST = 0xFFFFFFFF;
+const idDe = n => "!" + (n >>> 0).toString(16).padStart(8, "0");
+const numDe = id => parseInt(String(id).replace("!", ""), 16) >>> 0;
+const nuevoId = () => (crypto.getRandomValues(new Uint32Array(1))[0] & 0x7FFFFFFF) || 1;
+const enc = new TextEncoder(), dec = new TextDecoder();
+
+const COLORES = ["#ff7a18", "#3fb6ff", "#3fb950", "#bc8cff"];
+const NOMBRES_PUERTO = {TEXT_MESSAGE_APP: "💬 Texto", POSITION_APP: "📍 Posición", NODEINFO_APP: "🪪 Info de nodo",
+  TELEMETRY_APP: "📊 Telemetría", ROUTING_APP: "✔️ Confirmación", TRACEROUTE_APP: "🧭 Traceroute", NEIGHBORINFO_APP: "🕸 Vecinos",
+  ADMIN_APP: "🛠 Admin", PRIVATE_APP: "🏓 Ping", RANGE_TEST_APP: "📏 Prueba de alcance", STORE_FORWARD_APP: "📦 Store & Forward",
+  WAYPOINT_APP: "🚩 Punto de interés"};
+
+const placas = [];
+let mensajes = cargarLS("f3n1x-mesh-msgs", []);
+const trafico = [], senal = {}, metricas = {};
+let trafN = 0;
+
+function cargarLS(k, def) { try { return JSON.parse(localStorage.getItem(k)) ?? def; } catch (e) { return def; } }
+function guardarMensajes() { try { localStorage.setItem("f3n1x-mesh-msgs", JSON.stringify(mensajes.slice(-1500))); } catch (e) {} }
+
+class Placa {
+  constructor(port) {
+    this.port = port; this.estado = "conectando"; this.nodos = new Map(); this.config = {}; this.canales = [];
+    this.myNum = null; this.firmware = ""; this.pend = new Map(); this.buf = new Uint8Array(0); this.color = null;
+  }
+  get id() { return this.myNum == null ? null : idDe(this.myNum); }
+  get yo() { return this.nodos.get(this.myNum) || {}; }
+  get long() { return this.yo.user?.long_name || this.id || "Placa"; }
+  get short() { return this.yo.user?.short_name || "?"; }
+
+  async abrir() {
+    await this.port.open({baudRate: 115200});
+    this.writer = this.port.writable.getWriter();
+    this.leer();
+    await this.writer.write(new Uint8Array(32).fill(0xC3));     // despertar la placa
+    await new Promise(r => setTimeout(r, 100));
+    this.configId = nuevoId();
+    await this.enviar({want_config_id: this.configId});
+    this.latido = setInterval(() => this.enviar({heartbeat: {}}).catch(() => {}), 60000);
+  }
+  async cerrar() {
+    clearInterval(this.latido);
+    try { await this.reader?.cancel(); } catch (e) {}
+    try { this.writer?.releaseLock(); } catch (e) {}
+    try { await this.port.close(); } catch (e) {}
+  }
+  async leer() {
+    try {
+      while (this.port.readable) {
+        this.reader = this.port.readable.getReader();
+        try {
+          for (;;) {
+            const {value, done} = await this.reader.read();
+            if (done) break;
+            if (value) this.recibirBytes(value);
+          }
+        } finally { this.reader.releaseLock(); }
+      }
+    } catch (e) { /* desconexión */ }
+  }
+  recibirBytes(b) {
+    const nb = new Uint8Array(this.buf.length + b.length); nb.set(this.buf); nb.set(b, this.buf.length); this.buf = nb;
+    for (;;) {
+      let i = 0;
+      while (i < this.buf.length - 1 && !(this.buf[i] === 0x94 && this.buf[i + 1] === 0xC3)) i++;
+      if (i >= this.buf.length - 1) { this.buf = this.buf.slice(Math.max(0, this.buf.length - 1)); return; }
+      if (this.buf.length < i + 4) { this.buf = this.buf.slice(i); return; }
+      const len = (this.buf[i + 2] << 8) | this.buf[i + 3];
+      if (len > 512) { this.buf = this.buf.slice(i + 1); continue; }
+      if (this.buf.length < i + 4 + len) { this.buf = this.buf.slice(i); return; }
+      const trama = this.buf.slice(i + 4, i + 4 + len);
+      this.buf = this.buf.slice(i + 4 + len);
+      try { this.alRecibir(FromRadio.toObject(FromRadio.decode(trama), OBJ)); } catch (e) { console.warn("trama inválida", e); }
+    }
+  }
+  async enviar(obj) {
+    const datos = ToRadio.encode(ToRadio.fromObject(obj)).finish();
+    const out = new Uint8Array(4 + datos.length);
+    out.set([0x94, 0xC3, datos.length >> 8, datos.length & 0xFF]); out.set(datos, 4);
+    await this.writer.write(out);
+  }
+  async paquete({to = BCAST, portnum, payload, want_ack = false, want_response = false, channel = 0, hop_limit, alResponder}) {
+    const id = nuevoId();
+    const pk = {to: to >>> 0, id, want_ack, decoded: {portnum, payload, want_response}};
+    if (channel) pk.channel = channel;
+    if (hop_limit) pk.hop_limit = hop_limit;
+    if (alResponder) this.pend.set(id, alResponder);
+    await this.enviar({packet: pk});
+    return id;
+  }
+  async admin(msg) {
+    return this.paquete({to: this.myNum, portnum: "ADMIN_APP", payload: AdminMessage.encode(AdminMessage.fromObject(msg)).finish(), want_response: true});
+  }
+  nodo(num) { if (!this.nodos.has(num)) this.nodos.set(num, {num}); return this.nodos.get(num); }
+  alRecibir(fr) {
+    if (fr.my_info) this.myNum = fr.my_info.my_node_num >>> 0;
+    if (fr.node_info) Object.assign(this.nodo(fr.node_info.num >>> 0), fr.node_info);
+    if (fr.config) Object.assign(this.config, fr.config);
+    if (fr.channel) this.canales[fr.channel.index || 0] = fr.channel;
+    if (fr.metadata) this.firmware = fr.metadata.firmware_version || "";
+    if (fr.config_complete_id != null && fr.config_complete_id === this.configId) { this.estado = "conectado"; alCompletar(this); }
+    if (fr.rebooted) { this.estado = "reiniciando"; }
+    if (fr.packet) this.alPaquete(fr.packet);
+  }
+  alPaquete(p) {
+    const d = p.decoded;
+    const de = (p.from >>> 0), ahora = Date.now() / 1000;
+    const tipo = d ? (d.portnum || "?") : "🔒 Cifrado";
+    const saltos = (p.hop_start != null && p.hop_limit != null) ? p.hop_start - p.hop_limit : (p.hop_start == null && de !== this.myNum ? 0 : null);
+    if (de !== this.myNum) {
+      const n = this.nodo(de); n.last_heard = Math.round(ahora);
+      if (p.rx_snr != null) n.snr = p.rx_snr;
+      if (saltos != null) n.hops_away = saltos;
+      trafico.push({n: ++trafN, ts: ahora, placa: this.color, de: idDe(de), para: p.to === BCAST ? "^all" : idDe(p.to),
+        tipo: NOMBRES_PUERTO[tipo] || tipo, snr: p.rx_snr ?? null, rssi: p.rx_rssi ?? null, saltos});
+      if (trafico.length > 1500) trafico.shift();
+      if (p.rx_snr != null) (senal[idDe(de)] ||= []).push({ts: ahora, snr: p.rx_snr});
+    }
+    if (!d) return;
+    const pl = d.payload || new Uint8Array(0);
+    const cb = d.request_id && this.pend.get(d.request_id >>> 0);
+    try {
+      switch (d.portnum) {
+        case "TEXT_MESSAGE_APP":
+          if (de === this.myNum) break;
+          nuevoMensaje({placa: this.id, dir: "in", pid: p.id, de: idDe(de), para: p.to === BCAST ? "^all" : idDe(p.to),
+            canal: p.channel || 0, texto: dec.decode(pl), ts: ahora, snr: p.rx_snr ?? null, saltos});
+          break;
+        case "NODEINFO_APP": this.nodo(de).user = User.toObject(User.decode(pl), OBJ); break;
+        case "POSITION_APP": this.nodo(de).position = Position.toObject(Position.decode(pl), OBJ); break;
+        case "TELEMETRY_APP": {
+          const t = Telemetry.toObject(Telemetry.decode(pl), OBJ);
+          if (t.device_metrics) this.nodo(de).device_metrics = t.device_metrics;
+          break;
+        }
+        case "ROUTING_APP": {
+          const r = Routing.toObject(Routing.decode(pl), OBJ);
+          const err = r.error_reason || "NONE";
+          ackRecibido(this, d.request_id >>> 0, de, err, p.rx_snr);
+          if (cb) cb({tipo: "routing", de, err, snr: p.rx_snr});
+          break;
+        }
+        case "TRACEROUTE_APP":
+          if (cb && d.request_id) { cb({tipo: "traceroute", p, rd: RouteDiscovery.toObject(RouteDiscovery.decode(pl), {...OBJ, arrays: true})}); this.pend.delete(d.request_id >>> 0); }
+          break;
+      }
+    } catch (e) { console.warn("paquete", d.portnum, e); }
+  }
+}
+
+// ================================================================ mensajes
+function nuevoMensaje(m) {
+  if (m.pid && mensajes.some(x => x.placa === m.placa && x.pid === m.pid && x.dir === m.dir)) return;
+  m.seq = (mensajes.at(-1)?.seq || 0) + 1;
+  m.estado ||= "recibido";
+  mensajes.push(m); guardarMensajes(); pintarChat();
+}
+function ackRecibido(placa, rid, de, err, snr) {
+  const m = mensajes.find(x => x.placa === placa.id && x.dir === "out" && x.pid === rid);
+  if (!m) return;
+  let nuevo = err !== "NONE" ? "error: " + err : (de !== placa.myNum ? "entregado" : "transmitido");
+  if (m.estado === "entregado" && nuevo === "transmitido") return;
+  m.estado = nuevo; guardarMensajes(); pintarChat();
+}
+async function enviarTexto(placa, texto, destino, canal) {
+  const bytes = enc.encode(texto);
+  if (bytes.length > 200) throw new Error("El mensaje supera 200 bytes");
+  const to = destino === "^all" ? BCAST : numDe(destino);
+  const m = {placa: placa.id, dir: "out", pid: null, de: placa.id, para: destino, canal, texto, ts: Date.now() / 1000, estado: "enviando"};
+  nuevoMensaje(m);
+  m.pid = await placa.paquete({to, portnum: "TEXT_MESSAGE_APP", payload: bytes, want_ack: true, channel: canal});
+  guardarMensajes();
+}
+
+// ================================================================ conexión
+const conectadas = () => placas.filter(p => p.estado === "conectado");
+async function conectarPuerto(port) {
+  if (placas.some(p => p.port === port && p.estado !== "desconectado")) return;
+  const p = new Placa(port);
+  p.color = placas.length; placas.push(p);
+  try { await p.abrir(); }
+  catch (e) {
+    placas.splice(placas.indexOf(p), 1);
+    toast("⚠️ No pude abrir la placa: " + e.message + ". ¿Está abierta en otro programa?", 7000);
+  }
+  refrescarTodo();
+}
+function alCompletar(p) {
+  const vieja = placas.find(x => x !== p && x.myNum === p.myNum);
+  if (vieja) {                                   // misma placa que vuelve tras reiniciar: conserva su lugar y color
+    p.color = vieja.color;
+    placas.splice(placas.indexOf(vieja), 1);
+  }
+  placas.sort((a, b) => a.color - b.color);
+  toast(`✅ ${p.long} conectada`);
+  armarChat(); refrescarTodo();
+}
+$("#btn-conectar").onclick = $("#btn-conectar2").onclick = async () => {
+  if (!("serial" in navigator)) return toast("Este navegador no permite USB. Usá Chrome o Edge en una computadora.", 6000);
+  try { const port = await navigator.serial.requestPort(); await conectarPuerto(port); }
+  catch (e) { if (e.name !== "NotFoundError") toast("⚠️ " + e.message, 6000); }
+};
+if ("serial" in navigator) {
+  navigator.serial.addEventListener("disconnect", e => {
+    const p = placas.find(x => x.port === e.target);
+    if (p) { p.estado = p.estado === "reiniciando" ? "reiniciando" : "desconectado"; p.cerrar(); refrescarTodo(); }
+  });
+  navigator.serial.addEventListener("connect", e => setTimeout(() => conectarPuerto(e.target), 1500));
+  navigator.serial.getPorts().then(ps => ps.forEach(conectarPuerto));     // reconecta solas las placas ya autorizadas
+} else { $("#sin-serial").style.display = "block"; }
+
+// ================================================================ utilidades de interfaz
+function $(s) { return document.querySelector(s); }
+const el = (tag, props = {}, ...hijos) => { const e = Object.assign(document.createElement(tag), props); hijos.forEach(h => e.append(h)); return e; };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const hora = ts => new Date(ts * 1000).toLocaleTimeString("es-AR", {hour: "2-digit", minute: "2-digit", second: "2-digit"});
+function hace(ts) {
+  if (!ts) return "nunca"; const s = Date.now() / 1000 - ts;
+  if (s < 60) return "recién"; if (s < 3600) return `hace ${Math.round(s / 60)} min`;
+  if (s < 86400) return `hace ${Math.round(s / 3600)} h`; return `hace ${Math.round(s / 86400)} días`;
+}
+const claseSnr = s => s == null ? "" : s >= 0 ? "ok" : s >= -10 ? "warn" : "err";
+const colorSnr = s => s == null ? "#8b949e" : s >= 0 ? "#3fb950" : s >= -10 ? "#d29922" : "#f85149";
+const bateria = b => b == null ? "—" : b > 100 ? "🔌 USB" : `🔋 ${b}%`;
+const colorDe = p => COLORES[p.color % COLORES.length];
+const lat = n => n.position?.latitude_i ? n.position.latitude_i / 1e7 : null;
+const lon = n => n.position?.longitude_i ? n.position.longitude_i / 1e7 : null;
+function dist(a, b, c, d) {
+  if ([a, b, c, d].some(x => x == null)) return null;
+  const r = x => x * Math.PI / 180, h = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+function toast(t, ms = 3500) { const x = $("#toast"); x.textContent = t; x.style.display = "block"; clearTimeout(x._t); x._t = setTimeout(() => x.style.display = "none", ms); }
+function confirmar(titulo, html) {
+  return new Promise(res => {
+    $("#modal-tit").textContent = titulo; $("#modal-txt").innerHTML = html; $("#modal").classList.add("visible");
+    const fin = v => { $("#modal").classList.remove("visible"); res(v); };
+    $("#modal-si").onclick = () => fin(true); $("#modal-no").onclick = () => fin(false);
+  });
+}
+function descargar(nombre, texto, tipo = "application/json") {
+  const a = el("a", {href: URL.createObjectURL(new Blob([texto], {type: tipo})), download: nombre});
+  document.body.append(a); a.click(); a.remove();
+}
+function nombreDe(id) {
+  if (id === "^all") return "Todos";
+  for (const p of placas) { if (p.id === id) return p.long; const n = p.nodos.get(numDe(id)); if (n?.user?.long_name) return n.user.long_name; }
+  return id;
+}
+function nombreCanal(p, i) { const c = p.canales[i]; if (!i) return "público"; return c?.settings?.name || `canal ${i}`; }
+function todosLosNodos() {
+  const m = new Map();
+  conectadas().forEach(p => p.nodos.forEach(n => {
+    if (n.num === p.myNum) return;
+    const id = idDe(n.num), visto = {placa: p, snr: n.snr ?? null, saltos: n.hops_away ?? null, last: n.last_heard || 0};
+    const v = {id, long: n.user?.long_name || id, short: n.user?.short_name || "", hw: n.user?.hw_model || "", rol: n.user?.role || "CLIENT",
+               last: n.last_heard || 0, bateria: n.device_metrics?.battery_level ?? null, lat: lat(n), lon: lon(n)};
+    const ya = m.get(id);
+    if (!ya) m.set(id, {...v, vistoPor: [visto]});
+    else { ya.vistoPor.push(visto); if (v.last > ya.last) Object.assign(ya, v, {vistoPor: ya.vistoPor}); }
+  }));
+  return [...m.values()].sort((a, b) => b.last - a.last);
+}
+
+// ================================================================ pestañas
+let vistaActual = "chat";
+document.querySelectorAll("#menu button").forEach(b => b.onclick = () => irA(b.dataset.v));
+function irA(v) {
+  vistaActual = v;
+  document.querySelectorAll("#menu button").forEach(b => b.classList.toggle("activo", b.dataset.v === v));
+  document.querySelectorAll(".vista").forEach(s => s.classList.toggle("activa", s.id === "v-" + v));
+  refrescarVista(true);
+}
+function refrescarVista(desdeTab) {
+  if (vistaActual === "nodos") pintarNodos();
+  if (vistaActual === "mapa") pintarMapa(desdeTab);
+  if (vistaActual === "stats") pintarStats();
+  if (vistaActual === "config") pintarConfig(desdeTab);
+  if (vistaActual === "admin") pintarAdmin();
+}
+function refrescarTodo() {
+  const c = conectadas().length;
+  $("#estado").textContent = placas.length ? `🟢 ${c}/${placas.length} placa${placas.length > 1 ? "s" : ""}` : "Sin placas";
+  actualizarCabeceras(); llenarSelectsEscaner(); refrescarVista(false);
+}
+
+// ================================================================ chat
+function armarChat() {
+  const cont = $("#v-chat");
+  const lista = conectadas();
+  if (!lista.length) return;
+  $("#bienvenida")?.remove();
+  cont.querySelectorAll(".panel").forEach(x => x.remove());
+  cont.style.setProperty("--n", lista.length);
+  lista.forEach(p => {
+    const d = el("div", {className: "panel"}); d.style.setProperty("--color", colorDe(p));
+    d.innerHTML = `<div class="cab"><div class="nombre"></div><div class="meta"></div></div>
+      <div class="lista"><div class="vacio">Sin mensajes todavía</div></div>
+      <form><select aria-label="Destino"></select><input maxlength="200" placeholder="Escribí un mensaje…" autocomplete="off" aria-label="Mensaje">
+      <span class="cont">0/200</span><button>Enviar</button></form>`;
+    const inp = d.querySelector("input"), cnt = d.querySelector(".cont"), btn = d.querySelector("button"), sel = d.querySelector("select");
+    inp.oninput = () => cnt.textContent = enc.encode(inp.value).length + "/200";
+    d.querySelector("form").onsubmit = async ev => {
+      ev.preventDefault();
+      const texto = inp.value.trim(); if (!texto) return;
+      const [destino, canal] = sel.value.split("@");
+      btn.disabled = true;
+      try { await enviarTexto(p, texto, destino, +(canal || 0)); inp.value = ""; cnt.textContent = "0/200"; }
+      catch (e) { toast("⚠️ No se pudo enviar: " + e.message); }
+      btn.disabled = false; inp.focus();
+    };
+    p.chatEl = d; cont.append(d);
+  });
+  actualizarCabeceras(); pintarChat();
+  lista.forEach(p => { const l = p.chatEl.querySelector(".lista"); l.scrollTop = l.scrollHeight; });
+}
+function actualizarCabeceras() {
+  placas.forEach(p => {
+    if (!p.chatEl || !p.chatEl.isConnected) return;
+    p.chatEl.querySelector(".nombre").textContent = `${p.long} (${p.short})`;
+    const est = p.estado === "conectado" ? "" : ` · ⚠️ ${p.estado}`;
+    p.chatEl.querySelector(".meta").textContent = `${p.id} · ${bateria(p.yo.device_metrics?.battery_level)} · ${p.nodos.size - 1} nodos conocidos${est}`;
+    p.chatEl.querySelector("form button").disabled = p.estado !== "conectado";
+    const sel = p.chatEl.querySelector("select"), antes = sel.value;
+    const otras = conectadas().filter(x => x !== p);
+    const op = otras.map(o => [o.id + "@0", `→ ${o.long} (directo)`]);
+    op.push(["^all@0", "→ Todos (canal público)"]);
+    p.canales.forEach((c, i) => { if (i > 0 && c && c.role && c.role !== "DISABLED") op.push([`^all@${i}`, `→ Canal ${nombreCanal(p, i)} 🔐`]); });
+    todosLosNodos().filter(v => !otras.some(o => o.id === v.id)).forEach(v => op.push([v.id + "@0", `→ ${v.long}`]));
+    const clave = op.map(o => o[0] + o[1]).join("|");
+    if (sel._clave !== clave) {
+      sel.innerHTML = ""; op.forEach(([v, t]) => sel.append(el("option", {value: v, textContent: t})));
+      sel._clave = clave; if (op.some(o => o[0] === antes)) sel.value = antes;
+    }
+  });
+}
+const iconoEstado = e => e === "enviando" ? "⏳ enviando" : e === "transmitido" ? "✓ transmitido" : e === "entregado" ? "✓✓ entregado" : (e || "").startsWith("error") ? "⚠ " + e : "";
+function pintarChat() {
+  placas.forEach(p => {
+    if (!p.chatEl || !p.chatEl.isConnected) return;
+    const lista = p.chatEl.querySelector(".lista");
+    const abajo = lista.scrollHeight - lista.scrollTop - lista.clientHeight < 40;
+    const propios = mensajes.filter(m => m.placa === p.id).sort((a, b) => a.ts - b.ts);
+    lista.innerHTML = "";
+    if (!propios.length) { lista.innerHTML = '<div class="vacio">Sin mensajes todavía</div>'; return; }
+    propios.forEach(m => {
+      const canal = m.canal ? ` · 🔐 ${nombreCanal(p, m.canal)}` : (m.para === "^all" ? " · canal público" : " · directo");
+      const quien = el("div", {className: "quien", textContent: m.dir === "in" ? nombreDe(m.de) + canal : "Para: " + (m.para === "^all" && m.canal ? "Canal " + nombreCanal(p, m.canal) : nombreDe(m.para))});
+      const partes = [hora(m.ts)];
+      if (m.dir === "in") { if (m.snr != null) partes.push(`SNR ${m.snr} dB`); if (m.saltos != null) partes.push(m.saltos === 0 ? "directo" : `${m.saltos} salto(s)`); }
+      const pie = el("div", {className: "pie", textContent: partes.join(" · ")});
+      if (m.dir === "out") { const s = el("span", {textContent: " · " + iconoEstado(m.estado)}); if ((m.estado || "").startsWith("error")) s.className = "err"; pie.append(s); }
+      lista.append(el("div", {className: "msg " + m.dir}, quien, el("div", {textContent: m.texto}), pie));
+    });
+    if (abajo) lista.scrollTop = lista.scrollHeight;
+  });
+}
+function abrirChatCon(p, id) {
+  irA("chat"); if (!p.chatEl) return;
+  const sel = p.chatEl.querySelector("select");
+  if ([...sel.options].some(o => o.value === id + "@0")) sel.value = id + "@0";
+  p.chatEl.querySelector("input").focus();
+}
+
+// ================================================================ nodos
+function pintarNodos() {
+  const lista = todosLosNodos();
+  const ref = conectadas().find(p => lat(p.yo) != null);
+  const t = el("table");
+  t.innerHTML = `<thead><tr><th>Nodo</th><th>Equipo</th><th>Rol</th><th>Última vez</th><th>Señal</th><th>Saltos</th><th>Batería</th><th>Distancia</th><th>Lo ve</th><th>Acciones</th></tr></thead>`;
+  const tb = el("tbody");
+  if (!lista.length) tb.innerHTML = `<tr><td colspan="10" class="ayuda">${conectadas().length ? "Todavía no se escuchó ningún otro nodo." : "Conectá una placa para ver los nodos."}</td></tr>`;
+  lista.forEach(v => {
+    const mejor = v.vistoPor.reduce((a, b) => (b.snr ?? -99) > (a.snr ?? -99) ? b : a);
+    const d = ref ? dist(lat(ref.yo), lon(ref.yo), v.lat, v.lon) : null;
+    const tr = el("tr");
+    tr.innerHTML = `<td><b></b><div class="ayuda" style="margin:0"></div></td><td></td><td></td><td></td>
+      <td><span class="chip ${claseSnr(mejor.snr)}">${mejor.snr == null ? "—" : mejor.snr + " dB"}</span></td>
+      <td>${mejor.saltos == null ? "—" : mejor.saltos === 0 ? "directo" : mejor.saltos}</td>
+      <td>${bateria(v.bateria)}</td><td>${d == null ? "—" : d < 1 ? Math.round(d * 1000) + " m" : d.toFixed(1) + " km"}</td>
+      <td>${v.vistoPor.map(x => `<span class="chip" style="color:${colorDe(x.placa)}">${esc(x.placa.short)}</span>`).join(" ")}</td><td class="acc"><div class="fila"></div></td>`;
+    tr.children[0].querySelector("b").textContent = v.long;
+    tr.children[0].querySelector("div").textContent = `${v.short} · ${v.id}` + (placas.some(p => p.id === v.id) ? " · tu placa" : "");
+    tr.children[1].textContent = (v.hw || "—").replaceAll("_", " ");
+    tr.children[2].textContent = v.rol;
+    tr.children[3].textContent = hace(v.last);
+    const acc = tr.querySelector(".acc .fila"), p = mejor.placa;
+    const bot = (txt, tit, fn) => acc.append(el("button", {className: "b", textContent: txt, title: tit, onclick: fn}));
+    bot("💬", "Mandar mensaje", () => abrirChatCon(p, v.id));
+    bot("🏓", "Ping", () => { irA("scan"); $("#ping-desde").value = placas.indexOf(p); $("#ping-hacia").value = v.id; $("#ping-btn").click(); });
+    bot("🧭", "Traceroute", () => { irA("scan"); $("#tr-desde").value = placas.indexOf(p); $("#tr-hacia").value = v.id; $("#tr-btn").click(); });
+    if (v.lat != null) bot("🗺", "Ver en el mapa", () => { irA("mapa"); setTimeout(() => mapa && mapa.setView([v.lat, v.lon], 16), 150); });
+    tb.append(tr);
+  });
+  t.append(tb);
+  $("#nodos-tabla").replaceChildren(t);
+}
+
+// ================================================================ mapa
+let mapa = null, capa = null, mapaCentrado = false;
+function pintarMapa(desdeTab) {
+  if (typeof L === "undefined") { $("#mapa").innerHTML = '<div class="pad ayuda">El mapa necesita internet para cargar.</div>'; return; }
+  if (!mapa) {
+    mapa = L.map("mapa").setView([-35.62, -61.364], 13);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "© OpenStreetMap"}).addTo(mapa);
+    capa = L.layerGroup().addTo(mapa);
+  }
+  if (desdeTab) setTimeout(() => mapa.invalidateSize(), 50);
+  capa.clearLayers();
+  const puntos = [];
+  const marcador = (la, lo, color, titulo, html) => {
+    const m = L.circleMarker([la, lo], {radius: 9, color: "#0d1117", weight: 2, fillColor: color, fillOpacity: 1}).addTo(capa);
+    m.bindPopup(html); m.bindTooltip(titulo); puntos.push([la, lo]);
+  };
+  conectadas().forEach(p => { if (lat(p.yo) != null) marcador(lat(p.yo), lon(p.yo), colorDe(p), p.long, `<b>${esc(p.long)}</b><br>Tu placa`); });
+  todosLosNodos().forEach(v => {
+    if (v.lat == null || placas.some(p => p.id === v.id)) return;
+    const vis = v.vistoPor.map(x => `${esc(x.placa.short)}: ${x.snr ?? "?"} dB, ${x.saltos === 0 ? "directo" : (x.saltos ?? "?") + " saltos"}`).join("<br>");
+    marcador(v.lat, v.lon, "#e6edf3", v.long, `<b>${esc(v.long)}</b> (${esc(v.short)})<br>${esc(v.hw.replaceAll("_", " "))}<br>Visto ${hace(v.last)}<br>${vis}`);
+    v.vistoPor.forEach(x => {
+      if (x.saltos === 0 && lat(x.placa.yo) != null) L.polyline([[lat(x.placa.yo), lon(x.placa.yo)], [v.lat, v.lon]], {color: colorSnr(x.snr), weight: 3, opacity: .8, dashArray: "6 6"}).addTo(capa);
+    });
+  });
+  if (desdeTab && !mapaCentrado && puntos.length) { mapa.fitBounds(puntos, {padding: [60, 60], maxZoom: 15}); mapaCentrado = true; }
+}
+
+// ================================================================ estadísticas
+const graficos = {};
+const PALETA = ["#ff7a18", "#3fb6ff", "#3fb950", "#d29922", "#bc8cff", "#f85149", "#39c5cf", "#e6edf3", "#ff9bce", "#8b949e"];
+function grafico(id, tipo, data, extra = {}) {
+  if (typeof Chart === "undefined") return;
+  Chart.defaults.color = "#8b949e"; Chart.defaults.borderColor = "#30363d";
+  if (graficos[id]) { graficos[id].data = data; graficos[id].update("none"); return; }
+  graficos[id] = new Chart(document.getElementById(id), {type: tipo, data, options: {responsive: true, maintainAspectRatio: false, animation: false, ...extra}});
+}
+function contar(lista, f) { const c = {}; lista.forEach(x => { const k = f(x); c[k] = (c[k] || 0) + 1; }); return Object.entries(c).sort((a, b) => b[1] - a[1]); }
+function pintarStats() {
+  const ahora = Date.now() / 1000;
+  const k = [["📦", trafico.length, "paquetes escuchados"], ["📤", mensajes.filter(m => m.dir === "out").length, "mensajes enviados"],
+    ["📥", mensajes.filter(m => m.dir === "in").length, "mensajes recibidos"], ["✓✓", mensajes.filter(m => m.estado === "entregado").length, "entregados confirmados"],
+    ["⚠", mensajes.filter(m => (m.estado || "").startsWith("error")).length, "con error"], ["📡", todosLosNodos().length, "nodos conocidos"]];
+  $("#kpis").innerHTML = k.map(([i, v, l]) => `<div class="kpi"><div class="v">${i} ${v}</div><div class="l">${l}</div></div>`).join("");
+  const act = Array(60).fill(0);
+  trafico.forEach(p => { const m = Math.floor((ahora - p.ts) / 60); if (m < 60) act[59 - m]++; });
+  grafico("g-actividad", "bar", {labels: act.map((_, i) => i === 59 ? "ahora" : `-${59 - i}′`), datasets: [{label: "paquetes", data: act, backgroundColor: "#ff7a18"}]}, {plugins: {legend: {display: false}}});
+  const tipos = contar(trafico, p => p.tipo);
+  grafico("g-tipos", "doughnut", {labels: tipos.map(x => x[0]), datasets: [{data: tipos.map(x => x[1]), backgroundColor: PALETA, borderWidth: 0}]}, {plugins: {legend: {position: "right"}}});
+  const nods = contar(trafico, p => nombreDe(p.de)).slice(0, 10);
+  grafico("g-nodos", "bar", {labels: nods.map(x => x[0]), datasets: [{label: "paquetes", data: nods.map(x => x[1]), backgroundColor: "#3fb6ff"}]}, {indexAxis: "y", plugins: {legend: {display: false}}});
+  grafico("g-senal", "line", {datasets: Object.entries(senal).map(([id, pts], i) => ({label: nombreDe(id), data: pts.slice(-200).map(x => ({x: +((x.ts - ahora) / 60).toFixed(1), y: x.snr})),
+    borderColor: PALETA[i % 10], backgroundColor: PALETA[i % 10], pointRadius: 2, tension: .2}))},
+    {scales: {x: {type: "linear", title: {display: true, text: "minutos atrás"}}, y: {title: {display: true, text: "dB"}}}});
+  grafico("g-canal", "line", {datasets: Object.entries(metricas).map(([id, pts]) => {
+    const p = placas.find(x => x.id === id) || {color: 0};
+    return {label: nombreDe(id), data: pts.map(x => ({x: +((x.ts - ahora) / 60).toFixed(1), y: +(x.uso_canal || 0).toFixed(2)})), borderColor: colorDe(p), backgroundColor: colorDe(p), pointRadius: 2};
+  })}, {scales: {x: {type: "linear", title: {display: true, text: "minutos atrás"}}, y: {beginAtZero: true}}});
+}
+setInterval(() => {                                                    // muestreo de métricas cada minuto
+  conectadas().forEach(p => {
+    const dm = p.yo.device_metrics; if (!dm) return;
+    (metricas[p.id] ||= []).push({ts: Date.now() / 1000, uso_canal: dm.channel_utilization, bateria: dm.battery_level});
+    if (metricas[p.id].length > 720) metricas[p.id].shift();
+  });
+}, 60000);
+
+// ================================================================ escáner
+function llenarSelectsEscaner() {
+  ["#ping-desde", "#tr-desde"].forEach(s => {
+    const sel = $(s), a = sel.value; sel.innerHTML = "";
+    placas.forEach((p, i) => { if (p.estado === "conectado") sel.append(el("option", {value: i, textContent: p.long})); });
+    if ([...sel.options].some(o => o.value === a)) sel.value = a;
+  });
+  ["#ping-hacia", "#tr-hacia"].forEach(s => {
+    const sel = $(s), a = sel.value; sel.innerHTML = ""; const ids = new Set();
+    conectadas().forEach(p => { ids.add(p.id); sel.append(el("option", {value: p.id, textContent: `${p.long} (tu placa)`})); });
+    todosLosNodos().forEach(v => { if (!ids.has(v.id)) sel.append(el("option", {value: v.id, textContent: v.long})); });
+    if ([...sel.options].some(o => o.value === a)) sel.value = a;
+  });
+  [["#ping-desde", "#ping-hacia"], ["#tr-desde", "#tr-hacia"]].forEach(([d, h]) => {
+    const corregir = () => { const propio = placas[$(d).value]?.id, sel = $(h);
+      if (sel.value === propio) { const otra = [...sel.options].find(o => o.value !== propio); if (otra) sel.value = otra.value; } };
+    $(d).onchange = corregir; corregir();
+  });
+}
+function esperar(placa, fn, ms) {
+  return new Promise(res => { let fin = false; const t = setTimeout(() => { if (!fin) { fin = true; res(null); } }, ms);
+    fn(v => { if (!fin && v !== undefined) { fin = true; clearTimeout(t); res(v); } }); });
+}
+$("#ping-btn").onclick = async () => {
+  const p = placas[$("#ping-desde").value], destino = $("#ping-hacia").value, r = $("#ping-res"), b = $("#ping-btn");
+  if (!p) return toast("Conectá una placa primero"); if (destino === p.id) return toast("Elegí un nodo distinto a la placa de origen");
+  b.disabled = true; r.innerHTML = '<span class="ayuda">⏳ Esperando respuesta… (hasta 45 s)</span>';
+  const t0 = performance.now(); let pid;
+  const res = await esperar(p, listo => p.paquete({to: numDe(destino), portnum: "PRIVATE_APP", payload: enc.encode("ping F3N1X"), want_ack: true,
+    alResponder: x => { if (x.err !== "NONE") listo({error: x.err}); else if (x.de !== p.myNum) listo({seg: ((performance.now() - t0) / 1000).toFixed(2), snr: x.snr}); }}).then(id => pid = id), 45000);
+  p.pend.delete(pid);
+  r.innerHTML = !res ? '<span class="chip err">❌ Sin respuesta en 45 segundos</span>' : res.error ? `<span class="chip err">❌ ${esc(res.error)}</span>`
+    : `<span class="chip ok">✅ Respondió</span> en <b>${res.seg} s</b>${res.snr != null ? ` · señal de vuelta <span class="chip ${claseSnr(res.snr)}">${res.snr} dB</span>` : ""}`;
+  b.disabled = false;
+};
+$("#tr-btn").onclick = async () => {
+  const p = placas[$("#tr-desde").value], destino = $("#tr-hacia").value, r = $("#tr-res"), b = $("#tr-btn");
+  if (!p) return toast("Conectá una placa primero"); if (destino === p.id) return toast("Elegí un nodo distinto a la placa de origen");
+  b.disabled = true; r.innerHTML = '<span class="ayuda">⏳ Rastreando… (hasta 60 s)</span>';
+  const t0 = performance.now(); let pid;
+  const res = await esperar(p, listo => p.paquete({to: numDe(destino), portnum: "TRACEROUTE_APP", payload: RouteDiscovery.encode(RouteDiscovery.create()).finish(),
+    want_response: true, hop_limit: +$("#tr-saltos").value,
+    alResponder: x => { if (x.tipo === "routing") { if (x.err !== "NONE") listo({error: x.err}); } else listo(x); }}).then(id => pid = id), 60000);
+  p.pend.delete(pid);
+  if (!res || res.error) { r.innerHTML = `<span class="chip err">❌ ${esc(res ? res.error : "Sin respuesta en 60 segundos")}</span>`; b.disabled = false; return; }
+  const {p: pk, rd} = res, snr = (l, i) => (l && i < l.length && l[i] !== -128) ? l[i] / 4 : null;
+  const ida = [pk.to, ...(rd.route || []), pk.from].map(n => idDe(n)), vuelta = [pk.from, ...(rd.route_back || []), pk.to].map(n => idDe(n));
+  const cadena = (tit, lst, snrs) => `<div class="ayuda" style="margin:8px 0 2px">${tit}</div><div class="ruta">` + lst.map((id, i) =>
+    (i ? `<span class="flecha">→ ${snr(snrs, i - 1) == null ? "" : `<span class="chip ${claseSnr(snr(snrs, i - 1))}">${snr(snrs, i - 1)} dB</span>`} →</span>` : "") +
+    `<span class="salto">${esc(nombreDe(id))}</span>`).join("") + "</div>";
+  r.innerHTML = `<span class="chip ok">✅ Ruta encontrada en ${((performance.now() - t0) / 1000).toFixed(1)} s</span> · ${ida.length - 2 ? (ida.length - 2) + " repetidor(es)" : "enlace directo"}`
+    + cadena("Ida", ida, rd.snr_towards) + (rd.snr_back?.length || rd.route_back?.length ? cadena("Vuelta", vuelta, rd.snr_back) : "");
+  b.disabled = false;
+};
+let trafUltimo = 0, trafPausa = false;
+$("#traf-pausa").onclick = () => { trafPausa = !trafPausa; $("#traf-pausa").textContent = trafPausa ? "▶️ Seguir" : "⏸ Pausar"; };
+$("#traf-limpiar").onclick = () => { trafUltimo = trafN; pintarTrafico(); };
+$("#traf-filtro").onchange = () => pintarTrafico();
+function pintarTrafico() {
+  const tipos = [...new Set(trafico.map(p => p.tipo))].sort(), f = $("#traf-filtro"), a = f.value;
+  if (f.options.length !== tipos.length + 1) { f.innerHTML = '<option value="">Todos los tipos</option>'; tipos.forEach(t => f.append(el("option", {value: t, textContent: t}))); f.value = a; }
+  const filas = trafico.filter(p => p.n > trafUltimo && (!f.value || p.tipo === f.value)).slice(-500).reverse();
+  $("#traf-cuenta").textContent = `${filas.length} paquetes`;
+  $("#traf-body").innerHTML = filas.map(p => { const pl = placas.find(x => x.color === p.placa) || {short: "?", color: p.placa};
+    return `<tr><td>${hora(p.ts)}</td><td><span class="chip" style="color:${colorDe(pl)}">${esc(pl.short)}</span></td>
+    <td>${esc(nombreDe(p.de))}</td><td>${p.para === "^all" ? "Todos" : esc(nombreDe(p.para))}</td><td>${esc(p.tipo)}</td>
+    <td>${p.snr == null ? "—" : `<span class="chip ${claseSnr(p.snr)}">${p.snr}</span>`}</td><td>${p.rssi ?? "—"}</td>
+    <td>${p.saltos == null ? "—" : p.saltos === 0 ? "directo" : p.saltos}</td></tr>`; }).join("")
+    || `<tr><td colspan="8" class="ayuda">Esperando paquetes… las placas transmiten info cada pocos minutos.</td></tr>`;
+}
+setInterval(() => { if (!trafPausa && vistaActual === "scan") pintarTrafico(); }, 1500);
+
+// ================================================================ configuración
+const ROLES = [["CLIENT", "Normal — recomendado"], ["CLIENT_MUTE", "Silencioso — no repite mensajes de otros"],
+  ["ROUTER", "Repetidor fijo — lugar alto, siempre encendido"], ["ROUTER_LATE", "Repetidor de respaldo"],
+  ["TRACKER", "Rastreador — prioriza enviar su posición"], ["CLIENT_HIDDEN", "Oculto — casi no transmite"]];
+const REGIONES = [["US", "Argentina / América — 915 MHz (recomendado)"], ["BR_902", "Brasil — 902 MHz"], ["ANZ", "Australia / NZ — 915 MHz"],
+  ["EU_868", "Europa — 868 MHz"], ["EU_433", "Europa — 433 MHz"], ["LORA_24", "Mundial — 2,4 GHz"], ["UNSET", "Sin configurar (no transmite)"]];
+const PRESETS = [["LONG_FAST", "Largo alcance, rápido — el más usado (recomendado)"], ["LONG_MODERATE", "Largo alcance, moderado"],
+  ["LONG_SLOW", "Largo alcance, lento"], ["VERY_LONG_SLOW", "Máximo alcance, muy lento"], ["MEDIUM_FAST", "Alcance medio, rápido"],
+  ["MEDIUM_SLOW", "Alcance medio, lento"], ["SHORT_FAST", "Corto alcance, rápido"], ["SHORT_SLOW", "Corto alcance, lento"], ["SHORT_TURBO", "Corto alcance, turbo"]];
+const cfgDe = p => ({rol: p.config.device?.role || "CLIENT", region: p.config.lora?.region || "UNSET", preset: p.config.lora?.modem_preset || "LONG_FAST", saltos: p.config.lora?.hop_limit || 3});
+function opciones(lista, actual) {
+  const l = lista.some(o => o[0] === actual) ? lista : lista.concat([[actual, actual]]);
+  return l.map(([v, t]) => `<option value="${v}" ${v === actual ? "selected" : ""}>${esc(t)}</option>`).join("");
+}
+function backupDe(p, motivo) {
+  const datos = {placa: p.long, id: p.id, firmware: p.firmware, fecha: new Date().toLocaleString("es-AR"), owner: p.yo.user, config: p.config,
+    canales: p.canales.map(c => c && {...c, settings: c.settings && {...c.settings, psk: c.settings.psk ? btoa(String.fromCharCode(...c.settings.psk)) : undefined}})};
+  const f = new Date(), sello = `${f.getFullYear()}${String(f.getMonth() + 1).padStart(2, "0")}${String(f.getDate()).padStart(2, "0")}-${String(f.getHours()).padStart(2, "0")}${String(f.getMinutes()).padStart(2, "0")}${String(f.getSeconds()).padStart(2, "0")}`;
+  descargar(`backup-${p.short}-${p.id.slice(1)}-${sello}-${motivo}.json`, JSON.stringify(datos, null, 2));
+}
+function pintarConfig(forzar) {
+  const cont = $("#cfg-placas");
+  if (!forzar && cont.contains(document.activeElement)) return;
+  if (!placas.length) { cont.innerHTML = '<p class="ayuda">Conectá una placa para configurarla.</p>'; pintarCanales(); return; }
+  cont.innerHTML = "";
+  placas.forEach(p => {
+    const t = el("div", {className: "tarjeta placa"}); t.style.setProperty("--color", colorDe(p));
+    if (p.estado !== "conectado") { t.innerHTML = `<h3>${esc(p.long)}</h3><p class="ayuda">⏳ ${esc(p.estado)}… esperá unos segundos.</p>`; cont.append(t); return; }
+    const c = cfgDe(p);
+    t.innerHTML = `<h3>${esc(p.long)}</h3>
+      <label class="campo"><span>Nombre (como lo ven los demás)</span><input name="long" maxlength="39" value="${esc(p.long)}"></label>
+      <label class="campo"><span>Nombre corto (hasta 4 letras, aparece en pantallas chicas)</span><input name="short" maxlength="4" value="${esc(p.short)}"></label>
+      <label class="campo"><span>Rol en la red</span><select name="rol">${opciones(ROLES, c.rol)}</select></label>
+      <label class="campo"><span>Región (frecuencia legal del país)</span><select name="region">${opciones(REGIONES, c.region)}</select></label>
+      <label class="campo"><span>Modo de radio (tiene que ser igual en las placas que se quieren hablar)</span><select name="preset">${opciones(PRESETS, c.preset)}</select></label>
+      <label class="campo"><span>Saltos máximos (cuántas veces se puede repetir un mensaje)</span><select name="saltos">${[1, 2, 3, 4, 5, 6, 7].map(n => `<option ${n === c.saltos ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+      <div class="fila"><button class="b prim">💾 Guardar</button></div>`;
+    t.querySelector("button").onclick = async () => {
+      const d = {}; t.querySelectorAll("[name]").forEach(i => d[i.name] = i.value.trim()); d.saltos = +d.saltos;
+      const radio = d.region !== c.region || d.preset !== c.preset || d.saltos !== c.saltos, rol = d.rol !== c.rol;
+      const nombre = (d.long && d.long !== p.long) || (d.short && d.short !== p.short);
+      if (!radio && !rol && !nombre) return toast("No cambiaste nada 🙂");
+      let txt = "Primero se descarga un backup de la configuración actual.";
+      if (radio || rol) txt += "<br><br>⚠️ La placa se va a <b>reiniciar</b> (unos 20 segundos) y se vuelve a conectar sola.";
+      if (d.region !== c.region || d.preset !== c.preset) txt += "<br><br>⚠️ Si la región o el modo de radio no coinciden con las otras placas, <b>dejan de escucharse</b>.";
+      if (!await confirmar(`Guardar cambios en ${p.long}`, txt)) return;
+      try {
+        backupDe(p, "antes-de-config");
+        if (nombre) { await p.admin({set_owner: {...(p.yo.user || {}), long_name: d.long || p.long, short_name: d.short || p.short}});
+                      p.yo.user = {...(p.yo.user || {}), long_name: d.long || p.long, short_name: d.short || p.short}; }
+        if (radio || rol) {
+          await p.admin({begin_edit_settings: true});
+          if (rol) { const dev = {...(p.config.device || {}), role: d.rol}; await p.admin({set_config: {device: dev}}); p.config.device = dev; }
+          if (radio) { const lo = {...(p.config.lora || {}), use_preset: true, region: d.region, modem_preset: d.preset, hop_limit: d.saltos};
+                       await p.admin({set_config: {lora: lo}}); p.config.lora = lo; }
+          await p.admin({commit_edit_settings: true});
+          p.estado = "reiniciando";
+        }
+        toast("✅ Cambios enviados" + (radio || rol ? " · la placa se está reiniciando…" : ""), 6000);
+      } catch (e) { toast("⚠️ " + e.message, 6000); }
+      refrescarTodo(); pintarConfig(true);
+    };
+    cont.append(t);
+  });
+  const ok = conectadas(), cs = ok.map(cfgDe);
+  $("#cfg-aviso").innerHTML = cs.length > 1 && cs.some(x => x.region !== cs[0].region || x.preset !== cs[0].preset)
+    ? '<div class="aviso">⚠️ Tus placas tienen distinta región o modo de radio: así no se pueden comunicar.</div>' : "";
+  pintarCanales();
+}
+function pintarCanales() {
+  const cont = $("#canales-lista"); cont.innerHTML = conectadas().length ? "" : '<p class="ayuda">—</p>';
+  conectadas().forEach(p => {
+    const d = el("div", {style: "margin-bottom:10px"}, el("div", {textContent: p.long, style: `color:${colorDe(p)};font-weight:600;margin-bottom:4px`}));
+    p.canales.forEach((c, i) => {
+      if (!c || !c.role || c.role === "DISABLED") return;
+      const priv = c.settings?.psk?.length > 1;
+      const fila = el("div", {className: "fila", style: "margin:3px 0"}, el("span", {className: "chip", textContent: `${i} · ${nombreCanal(p, i)} ${i === 0 ? "🌐 principal" : priv ? "🔐 privado" : ""}`}));
+      if (i > 0) {
+        if (priv) fila.append(el("button", {className: "b", textContent: "Código", style: "padding:2px 8px;font-size:12px", onclick: () => mostrarCodigo(c.settings.name, c.settings.psk)}));
+        fila.append(el("button", {className: "b peligro", textContent: "Quitar", style: "padding:2px 8px;font-size:12px", onclick: async () => {
+          if (!await confirmar("Quitar canal", `¿Quitar el canal <b>${esc(nombreCanal(p, i))}</b> de ${esc(p.long)}? Se descarga un backup antes.`)) return;
+          backupDe(p, "antes-de-quitar-canal");
+          await p.admin({set_channel: {index: i, role: "DISABLED", settings: {}}}); p.canales[i] = {index: i, role: "DISABLED"};
+          toast("✅ Canal quitado"); refrescarTodo();
+        }}));
+      }
+      d.append(fila);
+    });
+    cont.append(d);
+  });
+}
+const b64 = u8 => btoa(String.fromCharCode(...u8)), deB64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+function mostrarCodigo(nombre, psk) {
+  const codigo = `MESHF3N1X:${nombre}:${b64(psk)}`;
+  const caja = $("#canal-codigo");
+  caja.innerHTML = `<p class="ayuda" style="margin-bottom:4px">Código del canal <b>${esc(nombre)}</b> (pasalo solo a quien quieras sumar):</p>`;
+  const ta = el("textarea", {readOnly: true, rows: 2, value: codigo, style: "width:100%"});
+  const btn = el("button", {className: "b", textContent: "📋 Copiar código", onclick: async () => { try { await navigator.clipboard.writeText(codigo); toast("📋 Copiado"); } catch (e) { ta.select(); toast("Seleccionado: copialo con Cmd+C"); } }});
+  caja.append(ta, btn);
+  irA("config");
+}
+async function aplicarCanal(nombre, psk) {
+  const hechas = [];
+  for (const p of conectadas()) {
+    let i = p.canales.findIndex((c, k) => k > 0 && c?.settings?.name === nombre);
+    if (i < 0) { i = [1, 2, 3, 4, 5, 6, 7].find(k => !p.canales[k] || !p.canales[k].role || p.canales[k].role === "DISABLED"); }
+    if (!i) { toast(`⚠️ ${p.long} no tiene lugar para otro canal`); continue; }
+    backupDe(p, "antes-de-canal");
+    const ch = {index: i, role: "SECONDARY", settings: {name: nombre, psk}};
+    await p.admin({set_channel: ch}); p.canales[i] = ch; hechas.push(p.long);
+  }
+  refrescarTodo();
+  return hechas;
+}
+$("#canal-btn").onclick = async () => {
+  if (!conectadas().length) return toast("Conectá una placa primero");
+  const nombre = ($("#canal-nombre").value.trim() || "F3N1X").slice(0, 11);
+  if (!await confirmar("Crear canal privado", `Se crea el canal <b>${esc(nombre)}</b> con una clave secreta nueva en ${conectadas().length > 1 ? "tus placas" : "tu placa"}. Se descarga un backup antes.<br><br>Después te muestro el código para pasárselo a quien quieras sumar.`)) return;
+  const psk = crypto.getRandomValues(new Uint8Array(32));
+  const hechas = await aplicarCanal(nombre, psk);
+  if (hechas.length) { toast(`✅ Canal ${nombre} creado en: ${hechas.join(" y ")}`, 5000); mostrarCodigo(nombre, psk); }
+};
+$("#unir-btn").onclick = async () => {
+  const m = $("#unir-codigo").value.trim().match(/^MESHF3N1X:([^:]{1,11}):([A-Za-z0-9+/=]+)$/);
+  if (!m) return toast("⚠️ Ese código no es válido. Tiene que empezar con MESHF3N1X:");
+  if (!conectadas().length) return toast("Conectá una placa primero");
+  let psk; try { psk = deB64(m[2]); } catch (e) { return toast("⚠️ Código dañado"); }
+  if (![1, 16, 32].includes(psk.length)) return toast("⚠️ Clave inválida");
+  if (!await confirmar("Unirme al canal", `Se agrega el canal privado <b>${esc(m[1])}</b> a ${conectadas().length > 1 ? "tus placas" : "tu placa"}. Se descarga un backup antes.`)) return;
+  const hechas = await aplicarCanal(m[1], psk);
+  if (hechas.length) { toast(`✅ Te uniste a ${m[1]}. En el chat elegí "Canal ${m[1]} 🔐".`, 6000); $("#unir-codigo").value = ""; }
+};
+
+// ================================================================ administración
+const duracion = s => { if (s == null) return "—"; const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return (d ? d + " d " : "") + (h ? h + " h " : "") + m + " min"; };
+function pintarAdmin() {
+  const cont = $("#admin-placas");
+  if (!placas.length) { cont.innerHTML = '<p class="ayuda">Conectá una placa para ver su estado.</p>'; }
+  else {
+    cont.innerHTML = "";
+    placas.forEach(p => {
+      const t = el("div", {className: "tarjeta placa"}); t.style.setProperty("--color", colorDe(p));
+      const dm = p.yo.device_metrics || {}, on = p.estado === "conectado";
+      const est = on ? '<span class="chip ok">● conectada</span>' : `<span class="chip warn">● ${esc(p.estado)}</span>`;
+      t.innerHTML = `<h3>${esc(p.long)}</h3><table><tbody>
+        <tr><td>Estado</td><td>${est}</td></tr><tr><td>ID</td><td>${esc(p.id || "—")}</td></tr>
+        <tr><td>Equipo</td><td>${esc((p.yo.user?.hw_model || "—").replaceAll("_", " "))}</td></tr>
+        <tr><td>Firmware</td><td>${esc(p.firmware || "—")}</td></tr>
+        <tr><td>Energía</td><td>${bateria(dm.battery_level)}${dm.voltage ? ` · ${(+dm.voltage).toFixed(2)} V` : ""}</td></tr>
+        <tr><td>Encendida hace</td><td>${duracion(dm.uptime_seconds)}</td></tr>
+        <tr><td>Uso del canal</td><td>${dm.channel_utilization == null ? "—" : (+dm.channel_utilization).toFixed(1) + " %"}</td></tr>
+        <tr><td>Uso de aire (TX)</td><td>${dm.air_util_tx == null ? "—" : (+dm.air_util_tx).toFixed(2) + " %"}</td></tr>
+        <tr><td>Nodos conocidos</td><td>${Math.max(0, p.nodos.size - 1)}</td></tr></tbody></table><div class="fila" style="margin-top:12px"></div>`;
+      const f = t.querySelector(".fila");
+      f.append(el("button", {className: "b", textContent: "⬇️ Descargar backup", disabled: !on, onclick: () => backupDe(p, "manual")}));
+      f.append(el("button", {className: "b peligro", textContent: "🔄 Reiniciar", disabled: !on, onclick: async () => {
+        if (!await confirmar("Reiniciar placa", `¿Reiniciar <b>${esc(p.long)}</b>? Vuelve sola en unos 20 segundos.`)) return;
+        await p.admin({reboot_seconds: 3}); p.estado = "reiniciando"; toast("🔄 Reiniciando…"); refrescarTodo();
+      }}));
+      f.append(el("button", {className: "b", textContent: "⏏️ Desconectar", onclick: async () => {
+        await p.cerrar(); placas.splice(placas.indexOf(p), 1); armarChat(); refrescarTodo(); toast("Placa desconectada");
+      }}));
+      cont.append(t);
+    });
+  }
+  $("#hist-info").textContent = `${mensajes.length} mensajes guardados en este navegador.`;
+}
+$("#hist-bajar").onclick = () => descargar(`mensajes-meshtastic-${Date.now()}.json`, JSON.stringify(mensajes, null, 2));
+$("#hist-borrar").onclick = async () => {
+  if (!await confirmar("Vaciar historial", "Se borran los mensajes guardados en este navegador. Si los querés conservar, descargalos antes.")) return;
+  mensajes = []; guardarMensajes(); pintarChat(); pintarAdmin();
+};
+
+// ================================================================ ciclo
+setInterval(() => { if (placas.length) refrescarTodo(); }, 5000);
+refrescarTodo();
+window.__mesh = {placas, root, conectarPuerto};
+}
+</script>
+</body>
+</html>

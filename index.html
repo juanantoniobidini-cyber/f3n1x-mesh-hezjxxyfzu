@@ -111,7 +111,7 @@
       <p class="ayuda" style="font-size:15px">Chateá, mirá los nodos en el mapa, medí la señal y configurá tu placa, todo desde el navegador. No hace falta instalar nada.</p>
       <ol>
         <li>Enchufá la placa a la compu con un cable USB que pase datos.</li>
-        <li>Tocá <b>Conectar placa</b> y elegí el puerto que aparece (suele decir <i>usbmodem</i>, <i>usbserial</i> o <i>CP210x</i>).</li>
+        <li>Tocá <b>Conectar placa</b> y elegí el puerto que aparece (en Windows suele decir <i>USB</i> y <i>COM</i> con un número, como COM5; en Mac, <i>usbmodem</i> o <i>usbserial</i>).</li>
         <li>¿Tenés dos placas? Volvé a tocar <b>Conectar placa</b> y elegí la otra: se ven lado a lado.</li>
       </ol>
       <p><button class="b prim" id="btn-conectar2">🔌 Conectar placa</button></p>
@@ -294,6 +294,7 @@ let trafN = 0;
 function cargarLS(k, def) { try { return JSON.parse(localStorage.getItem(k)) ?? def; } catch (e) { return def; } }
 function guardarMensajes() { try { localStorage.setItem("f3n1x-mesh-msgs", JSON.stringify(mensajes.slice(-1500))); } catch (e) {} }
 
+const plazo = (promesa, ms, motivo = "tardó demasiado") => Promise.race([promesa, new Promise((_, no) => setTimeout(() => no(new Error(motivo)), ms))]);
 class Placa {
   constructor(port) {
     this.port = port; this.estado = "conectando"; this.nodos = new Map(); this.config = {}; this.canales = [];
@@ -306,48 +307,82 @@ class Placa {
   get modelo() { return modeloDe(this.yo.user?.hw_model || this.hwMeta, this.pio); }
   get short() { return this.yo.user?.short_name || "?"; }
 
+  // Nada de acá puede esperar para siempre: en Windows, abrir o escribir se cuelga si la placa no toma los datos.
   async abrir() {
-    await this.port.open({baudRate: 115200});
+    this.desde = Date.now(); this.estadoVisto = this.estado; this.ultimoPedido = 0; this.configIds = new Set(); this.reintentos = 0; this.abierto = this.escribio = false;
+    this.guardia = setInterval(() => this.vigilar().catch(() => {}), 1000);
+    this.latido = setInterval(() => { if (this.estado === "conectado") this.enviar({heartbeat: {}}).catch(() => {}); }, 60000);
+    await this.abrirPuerto();
+    this.saludar().catch(() => {});
+  }
+  async abrirPuerto() {
+    await plazo(this.port.open({baudRate: 115200, bufferSize: 16384}), 12000, "el puerto no responde");
+    this.abierto = true; this.buf = new Uint8Array(0);
     this.writer = this.port.writable.getWriter();
     this.leer();
-    await this.writer.write(new Uint8Array(32).fill(0xC3));     // despertar la placa
+  }
+  async saludar() {
+    await this.escribir(new Uint8Array(32).fill(0xC3));         // despertar la placa
     await new Promise(r => setTimeout(r, 100));
     await this.pedirConfig();
-    this.desde = Date.now(); this.estadoVisto = this.estado;
-    this.guardia = setInterval(() => this.vigilar().catch(() => {}), 1000);
-    this.latido = setInterval(() => this.enviar({heartbeat: {}}).catch(() => {}), 60000);
   }
-  async pedirConfig() { this.configId = nuevoId(); this.ultimoPedido = Date.now(); await this.enviar({want_config_id: this.configId}); }
-  // Hay placas que se reinician al abrir el puerto, que tardan en arrancar o que piden la señal DTR: se insiste hasta que contesten.
+  async cerrarPuerto() {
+    const w = this.writer, r = this.reader; this.writer = this.reader = null;
+    try { await plazo(r?.cancel(), 1500); } catch (e) {}
+    try { await plazo(w?.abort(), 1500); } catch (e) {}
+    try { w?.releaseLock(); } catch (e) {}
+    try { await plazo(this.port.close(), 3000); } catch (e) {}
+    this.abierto = false;
+  }
+  async escribir(bytes) {
+    if (!this.writer) throw new Error("la placa no está lista");
+    await plazo(this.writer.write(bytes), 5000, "la placa no recibe datos");
+    this.escribio = true;
+  }
+  async pedirConfig() { const id = nuevoId(); this.configIds.add(id); this.ultimoPedido = Date.now(); await this.enviar({want_config_id: id}); }
+  // Hay placas que se reinician al abrir el puerto, tardan en arrancar, piden la señal DTR o quedan trabadas de un uso anterior:
+  // se insiste, y si sigue muda se cierra y se vuelve a abrir el puerto.
   async vigilar() {
     const t = Date.now();
     if (this.estado !== this.estadoVisto) { this.estadoVisto = this.estado; this.desde = t; }
     if (this.estado !== "conectando" && this.estado !== "reiniciando") return;
-    if (this.estado === "conectando" && t - this.desde > 25000 && t - this.ultimaTrama > 5000) return sinRespuesta(this);
-    if (this.estado === "reiniciando" && t - this.desde < 14000) return;      // primero tiene que apagarse y volver
-    if (t - this.ultimoPedido < 4000 || t - this.ultimaTrama < 3000) return;
-    if (!this.dtr && this.estado === "conectando") { this.dtr = true; try { await this.port.setSignals({dataTerminalReady: true, requestToSend: true}); } catch (e) {} }
-    await this.pedirConfig();
+    const van = t - this.desde, callada = t - this.ultimaTrama;
+    if (this.estado === "conectando") {
+      toast(`🔎 Reconociendo tu placa… ${Math.round(van / 1000)} s${this.tramas ? " · ya contestó, leyendo sus datos" : this.reintentos ? " · reintentando" : ""}`, 2500);
+      if ((van > 38000 && callada > 5000) || van > 120000) return sinRespuesta(this);
+    } else if (van < 14000) return;                               // primero tiene que apagarse y volver
+    if (this.ocupada) return;
+    this.ocupada = true;
+    try {
+      if (this.estado === "conectando" && !this.tramas && van > 10000 * (this.reintentos + 1) && this.reintentos < 2 && this.abierto) {
+        this.reintentos++; await this.cerrarPuerto(); await new Promise(r => setTimeout(r, 400));
+        if (this.estado !== "conectando") return;
+        await this.abrirPuerto(); await this.saludar(); return;
+      }
+      if (!this.abierto || t - this.ultimoPedido < 4000 || callada < 3000) return;
+      if (!this.dtr && this.estado === "conectando") { this.dtr = true; try { await plazo(this.port.setSignals({dataTerminalReady: true, requestToSend: true}), 2000); } catch (e) {} }
+      await this.pedirConfig();
+    } finally { this.ocupada = false; }
   }
   async cerrar() {
     clearInterval(this.latido); clearInterval(this.guardia);
-    try { await this.reader?.cancel(); } catch (e) {}
-    try { this.writer?.releaseLock(); } catch (e) {}
-    try { await this.port.close(); } catch (e) {}
+    if (this.estado === "conectando") this.estado = "cerrada";
+    await this.cerrarPuerto();
   }
   async leer() {
-    try {
-      while (this.port.readable) {
-        this.reader = this.port.readable.getReader();
-        try {
-          for (;;) {
-            const {value, done} = await this.reader.read();
-            if (done) break;
-            if (value) this.recibirBytes(value);
-          }
-        } finally { this.reader.releaseLock(); }
-      }
-    } catch (e) { /* desconexión */ }
+    const w = this.writer; let fallos = 0;
+    while (this.port.readable && this.writer === w && fallos < 50) {
+      let r;
+      try {
+        r = this.reader = this.port.readable.getReader();
+        for (;;) {
+          const {value, done} = await r.read();
+          if (done) break;
+          if (value) { fallos = 0; this.recibirBytes(value); }
+        }
+      } catch (e) { fallos++; this.errorLectura = e.name; await new Promise(x => setTimeout(x, 50)); }   // ruido o buffer lleno: se sigue leyendo
+      finally { try { r?.releaseLock(); } catch (e) {} }
+    }
   }
   recibirBytes(b) {
     this.bytes += b.length;
@@ -369,7 +404,7 @@ class Placa {
     const datos = ToRadio.encode(ToRadio.fromObject(obj)).finish();
     const out = new Uint8Array(4 + datos.length);
     out.set([0x94, 0xC3, datos.length >> 8, datos.length & 0xFF]); out.set(datos, 4);
-    await this.writer.write(out);
+    await this.escribir(out);
   }
   async paquete({to = BCAST, portnum, payload, want_ack = false, want_response = false, channel = 0, hop_limit, alResponder}) {
     const id = nuevoId();
@@ -391,7 +426,7 @@ class Placa {
     if (fr.config) Object.assign(this.config, fr.config);
     if (fr.channel) this.canales[fr.channel.index || 0] = fr.channel;
     if (fr.metadata) { this.firmware = fr.metadata.firmware_version || ""; this.hwMeta = fr.metadata.hw_model || null; }
-    if (fr.config_complete_id != null && fr.config_complete_id === this.configId) { this.estado = "conectado"; alCompletar(this); }
+    if (fr.config_complete_id != null && this.configIds.has(fr.config_complete_id) && this.estado !== "conectado") { this.estado = "conectado"; alCompletar(this); }
     if (fr.rebooted) { this.estado = "reiniciando"; }
     if (fr.packet) this.alPaquete(fr.packet);
   }
@@ -471,22 +506,23 @@ async function conectarPuerto(port) {
   if (placas.some(p => p.port === port && p.estado !== "desconectado")) return;
   const p = new Placa(port);
   p.color = [0, 1, 2, 3, 4, 5, 6, 7].find(c => !placas.some(x => x.color === c)) ?? placas.length; placas.push(p);
-  toast("🔎 Reconociendo tu placa…", 26000);
+  toast("🔎 Reconociendo tu placa…", 3000);
   try { await p.abrir(); }
-  catch (e) {
-    placas.splice(placas.indexOf(p), 1);
-    toast("⚠️ No pude abrir la placa: " + e.message + ". ¿Está abierta en otro programa?", 7000);
-  }
+  catch (e) { if (placas.includes(p)) sinRespuesta(p, e); }
   refrescarTodo();
 }
-function sinRespuesta(p) {
+function sinRespuesta(p, error) {
+  const info = p.port.getInfo?.() || {}, vid = info.usbVendorId, chip = CHIP_USB[vid], hex = n => (n ?? 0).toString(16).padStart(4, "0");
+  const diag = `v3 · ${vid == null ? "no es USB" : `USB ${hex(vid)}:${hex(info.usbProductId)}`} · abrió ${p.abierto ? "sí" : "no"} · escribió ${p.escribio ? "sí" : "no"} · recibió ${p.bytes} bytes, ${p.tramas} respuestas · reintentos ${p.reintentos}${p.errorLectura ? " · " + p.errorLectura : ""}${error ? " · " + error.message : ""}`;
   p.cerrar(); if (placas.includes(p)) placas.splice(placas.indexOf(p), 1);
-  refrescarTodo();
-  const chip = CHIP_USB[p.port.getInfo?.().usbVendorId];
-  confirmar("La placa no contesta", `${chip ? `Veo un aparato USB con chip <b>${esc(chip)}</b>, pero` : "Ese puerto"} no responde como Meshtastic.<ol style="padding-left:20px">
-    <li>Desenchufala, esperá 5 segundos y probá otra vez.</li>
-    <li>Si hay varios puertos en la lista, elegí otro.</li>
-    <li>Si es nueva, instalale el programa Meshtastic desde <a href="https://flasher.meshtastic.org" target="_blank" rel="noopener" style="color:#3fb6ff">flasher.meshtastic.org</a>.</li></ol>`, "Entendido");
+  refrescarTodo(); $("#toast").style.display = "none";
+  const li = l => `<ol style="padding-left:20px">${l.map(x => `<li style="margin-bottom:5px">${x}</li>`).join("")}</ol>`;
+  const instalar = `Si es nueva, instalale Meshtastic desde <a href="https://flasher.meshtastic.org" target="_blank" rel="noopener" style="color:#3fb6ff">flasher.meshtastic.org</a>.`;
+  let tit = "La placa no contesta", txt;
+  if (vid == null) { tit = "Ese puerto no es una placa"; txt = "Elegiste un puerto que no es USB (por ejemplo COM1 o Bluetooth)." + li(["Tocá <b>Conectar placa</b> otra vez.", "Elegí el que dice <b>USB</b>. Si no aparece ninguno, probá otro cable: tiene que pasar datos."]); }
+  else if (!p.abierto) { tit = "No pude abrir la placa"; txt = "Seguramente la está usando otro programa u otra pestaña." + li(["Cerrá el instalador de Meshtastic, el cliente web y cualquier otra pestaña o programa que la use.", "Desenchufala, esperá 5 segundos y volvé a enchufarla.", "Tocá <b>Conectar placa</b>."]); }
+  else txt = `Veo un aparato USB${chip ? ` (<b>${esc(chip)}</b>)` : ""}, pero no me responde.` + li(["Cerrá otras pestañas o programas que usen la placa.", "Tocá el botón <b>RST</b> de la placa y esperá 10 segundos.", "Tocá <b>Conectar placa</b> otra vez. Si hay varios puertos USB, probá otro.", instalar]);
+  confirmar(tit, txt + `<p class="ayuda" style="margin:10px 0 0">Si sigue igual, mandá una foto de esto:<br><code>${esc(diag)}</code></p>`, "Entendido");
 }
 function alCompletar(p) {
   const vieja = placas.find(x => x !== p && x.myNum === p.myNum);

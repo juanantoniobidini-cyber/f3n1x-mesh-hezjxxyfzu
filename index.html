@@ -342,19 +342,20 @@ class Placa {
   async pedirConfig() { const id = nuevoId(); this.configIds.add(id); this.ultimoPedido = Date.now(); await this.enviar({want_config_id: id}); }
   // Hay placas que se reinician al abrir el puerto, tardan en arrancar, piden la señal DTR o quedan trabadas de un uso anterior:
   // se insiste, y si sigue muda se cierra y se vuelve a abrir el puerto.
+  // Ojo: el firmware de varias Heltec mira el USB recién cada 20 s, por eso no se reabre antes de los 26 s.
   async vigilar() {
     const t = Date.now();
     if (this.estado !== this.estadoVisto) { this.estadoVisto = this.estado; this.desde = t; }
     if (this.estado !== "conectando" && this.estado !== "reiniciando") return;
     const van = t - this.desde, callada = t - this.ultimaTrama;
     if (this.estado === "conectando") {
-      toast(`🔎 Reconociendo tu placa… ${Math.round(van / 1000)} s${this.tramas ? " · ya contestó, leyendo sus datos" : this.reintentos ? " · reintentando" : ""}`, 2500);
-      if ((van > 38000 && callada > 5000) || van > 120000) return sinRespuesta(this);
+      toast(`🔎 Reconociendo tu placa… ${Math.round(van / 1000)} s${this.tramas ? " · ya contestó, leyendo sus datos" : van > 34000 ? " · 👉 Tocá ahora el botón RST de la placa, sin desenchufarla" : van > 6000 ? " · algunas tardan hasta 25 s" : ""}`, 2500);
+      if ((van > 75000 && callada > 5000) || van > 150000) return sinRespuesta(this);
     } else if (van < 14000) return;                               // primero tiene que apagarse y volver
     if (this.ocupada) return;
     this.ocupada = true;
     try {
-      if (this.estado === "conectando" && !this.tramas && van > 10000 * (this.reintentos + 1) && this.reintentos < 2 && this.abierto) {
+      if (this.estado === "conectando" && !this.tramas && van > (this.reintentos ? 52000 : 26000) && this.reintentos < 2 && this.abierto) {
         this.reintentos++; await this.cerrarPuerto(); await new Promise(r => setTimeout(r, 400));
         if (this.estado !== "conectando") return;
         await this.abrirPuerto(); await this.saludar(); return;
@@ -513,7 +514,7 @@ async function conectarPuerto(port) {
 }
 function sinRespuesta(p, error) {
   const info = p.port.getInfo?.() || {}, vid = info.usbVendorId, chip = CHIP_USB[vid], hex = n => (n ?? 0).toString(16).padStart(4, "0");
-  const diag = `v3 · ${vid == null ? "no es USB" : `USB ${hex(vid)}:${hex(info.usbProductId)}`} · abrió ${p.abierto ? "sí" : "no"} · escribió ${p.escribio ? "sí" : "no"} · recibió ${p.bytes} bytes, ${p.tramas} respuestas · reintentos ${p.reintentos}${p.errorLectura ? " · " + p.errorLectura : ""}${error ? " · " + error.message : ""}`;
+  const diag = `v4 · ${vid == null ? "no es USB" : `USB ${hex(vid)}:${hex(info.usbProductId)}`} · abrió ${p.abierto ? "sí" : "no"} · escribió ${p.escribio ? "sí" : "no"} · recibió ${p.bytes} bytes, ${p.tramas} respuestas · reintentos ${p.reintentos}${p.errorLectura ? " · " + p.errorLectura : ""}${error ? " · " + error.message : ""}`;
   p.cerrar(); if (placas.includes(p)) placas.splice(placas.indexOf(p), 1);
   refrescarTodo(); $("#toast").style.display = "none";
   const li = l => `<ol style="padding-left:20px">${l.map(x => `<li style="margin-bottom:5px">${x}</li>`).join("")}</ol>`;
@@ -521,7 +522,7 @@ function sinRespuesta(p, error) {
   let tit = "La placa no contesta", txt;
   if (vid == null) { tit = "Ese puerto no es una placa"; txt = "Elegiste un puerto que no es USB (por ejemplo COM1 o Bluetooth)." + li(["Tocá <b>Conectar placa</b> otra vez.", "Elegí el que dice <b>USB</b>. Si no aparece ninguno, probá otro cable: tiene que pasar datos."]); }
   else if (!p.abierto) { tit = "No pude abrir la placa"; txt = "Seguramente la está usando otro programa u otra pestaña." + li(["Cerrá el instalador de Meshtastic, el cliente web y cualquier otra pestaña o programa que la use.", "Desenchufala, esperá 5 segundos y volvé a enchufarla.", "Tocá <b>Conectar placa</b>."]); }
-  else txt = `Veo un aparato USB${chip ? ` (<b>${esc(chip)}</b>)` : ""}, pero no me responde.` + li(["Cerrá otras pestañas o programas que usen la placa.", "Tocá el botón <b>RST</b> de la placa y esperá 10 segundos.", "Tocá <b>Conectar placa</b> otra vez. Si hay varios puertos USB, probá otro.", instalar]);
+  else txt = `Veo un aparato USB${chip ? ` (<b>${esc(chip)}</b>)` : ""}, pero no me responde.` + li(["Con el cable enchufado, tocá el botón <b>RST</b> de la placa. Si tiene batería, desenchufarla no alcanza: sigue encendida.", "Esperá 10 segundos y tocá <b>Conectar placa</b>.", "Si sigue igual, revisá en la app del celular: Configuración → Seguridad → la <b>consola serie</b> tiene que estar activada.", instalar]);
   confirmar(tit, txt + `<p class="ayuda" style="margin:10px 0 0">Si sigue igual, mandá una foto de esto:<br><code>${esc(diag)}</code></p>`, "Entendido");
 }
 function alCompletar(p) {
@@ -542,7 +543,10 @@ $("#btn-conectar").onclick = $("#btn-conectar2").onclick = async () => {
 if ("serial" in navigator) {
   navigator.serial.addEventListener("disconnect", e => {
     const p = placas.find(x => x.port === e.target);
-    if (p) { p.estado = p.estado === "reiniciando" ? "reiniciando" : "desconectado"; p.cerrar(); refrescarTodo(); }
+    if (!p) return;
+    p.estado = p.estado === "reiniciando" ? "reiniciando" : "desconectado"; p.cerrar();
+    if (p.myNum == null) placas.splice(placas.indexOf(p), 1);          // se reinició mientras la reconocíamos: vuelve sola con "connect"
+    refrescarTodo();
   });
   navigator.serial.addEventListener("connect", e => setTimeout(() => conectarPuerto(e.target), 1500));
   navigator.serial.getPorts().then(ps => ps.forEach(conectarPuerto));     // reconecta solas las placas ya autorizadas

@@ -56,11 +56,11 @@
   td .acc button { padding:4px 8px; font-size:13px; }
   code { background:var(--panel2); padding:1px 5px; border-radius:5px; overflow-wrap:anywhere; }
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-  .foto { width:44px; height:44px; flex:none; object-fit:contain; background:#dfe4ea; border-radius:8px; padding:3px; display:inline-flex; align-items:center; justify-content:center; }
+  .foto { width:44px; height:44px; flex:none; object-fit:contain; background:#8497ab; border-radius:8px; padding:3px; display:inline-flex; align-items:center; justify-content:center; }
   .foto.g { width:76px; height:76px; padding:6px; } .sf { font-size:22px; } .foto.g.sf { font-size:34px; }
   #cat-lista { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:12px; }
   .cat { background:var(--panel); border:1px solid var(--borde); border-radius:12px; padding:12px; text-align:center; font-size:14px; }
-  .cat.mia { border:2px solid var(--ok); } .cat .fc { width:100%; height:110px; object-fit:contain; background:#dfe4ea; border-radius:8px; padding:8px; margin-bottom:8px; display:flex; align-items:center; justify-content:center; font-size:44px; }
+  .cat.mia { border:2px solid var(--ok); } .cat .fc { width:100%; height:110px; object-fit:contain; background:#8497ab; border-radius:8px; padding:8px; margin-bottom:8px; display:flex; align-items:center; justify-content:center; font-size:44px; }
 </style>
 </head>
 <body>
@@ -491,6 +491,10 @@ function ackRecibido(placa, rid, de, err, snr) {
   if (m.estado === "entregado" && nuevo === "transmitido") return;
   m.estado = nuevo; guardarMensajes(); pintarChat();
 }
+const ERRORES = {NO_CHANNEL: "no la pudo leer: no coinciden el canal o las claves", PKI_UNKNOWN_PUBKEY: "la otra placa todavía no tiene la clave de esta",
+  PKI_SEND_FAIL_PUBLIC_KEY: "falta la clave de la otra placa", PKI_FAILED: "falló el cifrado", MAX_RETRANSMIT: "nadie confirmó que llegó", NO_RESPONSE: "no respondió", TIMEOUT: "no respondió",
+  DUTY_CYCLE_LIMIT: "límite de uso de la radio, esperá un rato", TOO_LARGE: "mensaje demasiado largo"};
+const errorClaro = e => { const t = ERRORES[(e || "").replace("error: ", "")]; return t && "⚠ " + t; };
 async function enviarTexto(placa, texto, destino, canal) {
   const bytes = enc.encode(texto);
   if (bytes.length > 200) throw new Error("El mensaje supera 200 bytes");
@@ -514,7 +518,7 @@ async function conectarPuerto(port) {
 }
 function sinRespuesta(p, error) {
   const info = p.port.getInfo?.() || {}, vid = info.usbVendorId, chip = CHIP_USB[vid], hex = n => (n ?? 0).toString(16).padStart(4, "0");
-  const diag = `v4 · ${vid == null ? "no es USB" : `USB ${hex(vid)}:${hex(info.usbProductId)}`} · abrió ${p.abierto ? "sí" : "no"} · escribió ${p.escribio ? "sí" : "no"} · recibió ${p.bytes} bytes, ${p.tramas} respuestas · reintentos ${p.reintentos}${p.errorLectura ? " · " + p.errorLectura : ""}${error ? " · " + error.message : ""}`;
+  const diag = `v5 · ${vid == null ? "no es USB" : `USB ${hex(vid)}:${hex(info.usbProductId)}`} · abrió ${p.abierto ? "sí" : "no"} · escribió ${p.escribio ? "sí" : "no"} · recibió ${p.bytes} bytes, ${p.tramas} respuestas · reintentos ${p.reintentos}${p.errorLectura ? " · " + p.errorLectura : ""}${error ? " · " + error.message : ""}`;
   p.cerrar(); if (placas.includes(p)) placas.splice(placas.indexOf(p), 1);
   refrescarTodo(); $("#toast").style.display = "none";
   const li = l => `<ol style="padding-left:20px">${l.map(x => `<li style="margin-bottom:5px">${x}</li>`).join("")}</ol>`;
@@ -522,7 +526,7 @@ function sinRespuesta(p, error) {
   let tit = "La placa no contesta", txt;
   if (vid == null) { tit = "Ese puerto no es una placa"; txt = "Elegiste un puerto que no es USB (por ejemplo COM1 o Bluetooth)." + li(["Tocá <b>Conectar placa</b> otra vez.", "Elegí el que dice <b>USB</b>. Si no aparece ninguno, probá otro cable: tiene que pasar datos."]); }
   else if (!p.abierto) { tit = "No pude abrir la placa"; txt = "Seguramente la está usando otro programa u otra pestaña." + li(["Cerrá el instalador de Meshtastic, el cliente web y cualquier otra pestaña o programa que la use.", "Desenchufala, esperá 5 segundos y volvé a enchufarla.", "Tocá <b>Conectar placa</b>."]); }
-  else txt = `Veo un aparato USB${chip ? ` (<b>${esc(chip)}</b>)` : ""}, pero no me responde.` + li(["Con el cable enchufado, tocá el botón <b>RST</b> de la placa. Si tiene batería, desenchufarla no alcanza: sigue encendida.", "Esperá 10 segundos y tocá <b>Conectar placa</b>.", "Si sigue igual, revisá en la app del celular: Configuración → Seguridad → la <b>consola serie</b> tiene que estar activada.", instalar]);
+  else txt = `Veo un aparato USB${chip ? ` (<b>${esc(chip)}</b>)` : ""}, pero no me responde.` + li(["En la app del celular, conectado a esta placa por Bluetooth: Configuración → Seguridad → activá <b>Serial Console</b> (consola serie) y guardá. Si está apagada, la placa ignora el USB.", "Con el cable enchufado, tocá el botón <b>RST</b> de la placa. Si tiene batería, desenchufarla no alcanza: sigue encendida.", "Esperá 10 segundos y tocá <b>Conectar placa</b>.", instalar]);
   confirmar(tit, txt + `<p class="ayuda" style="margin:10px 0 0">Si sigue igual, mandá una foto de esto:<br><code>${esc(diag)}</code></p>`, "Entendido");
 }
 function alCompletar(p) {
@@ -695,7 +699,7 @@ function pintarChat() {
       const partes = [hora(m.ts)];
       if (m.dir === "in") { if (m.snr != null) partes.push(`SNR ${m.snr} dB`); if (m.saltos != null) partes.push(m.saltos === 0 ? "directo" : `${m.saltos} salto(s)`); }
       const pie = el("div", {className: "pie", textContent: partes.join(" · ")});
-      if (m.dir === "out") { const s = el("span", {textContent: " · " + iconoEstado(m.estado)}); if ((m.estado || "").startsWith("error")) s.className = "err"; pie.append(s); }
+      if (m.dir === "out") { const s = el("span", {textContent: " · " + (errorClaro(m.estado) || iconoEstado(m.estado))}); if ((m.estado || "").startsWith("error")) { s.className = "err"; s.title = m.estado; } pie.append(s); }
       lista.append(el("div", {className: "msg " + m.dir}, quien, el("div", {textContent: m.texto}), pie));
     });
     if (abajo) lista.scrollTop = lista.scrollHeight;
